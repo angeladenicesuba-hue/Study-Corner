@@ -11,6 +11,7 @@ import {
   Visit,
 } from '@shared/types';
 import {
+  OfflineDatabaseState,
   downloadOfflineStateBackup,
   downloadTextFile,
   enqueueOutboxMutation,
@@ -22,6 +23,7 @@ import {
   loadOfflineState,
   mergeServerBootstrap,
   mergeServerLedger,
+  mergeServerSnapshot,
   offlineAddExpense,
   offlineAddFoodToVisit,
   offlineCloseShift,
@@ -35,7 +37,32 @@ import {
   offlineSaveSettings,
   offlineTimeIn,
   setOutboxQueue,
+  upsertServerCustomer,
+  upsertServerExpense,
+  upsertServerProduct,
+  upsertServerSale,
+  upsertServerShift,
+  upsertServerVisit,
 } from './offlineStore';
+import {
+  BackupSyncResult,
+  DuplicateScanResult,
+  ExportBackupResult,
+  ValidatedBackup,
+  cleanupLocalDuplicates,
+  clearBackupHistory,
+  combineBackupData,
+  downloadSafetySnapshot,
+  exportLocalBackupJson,
+  getBackupHistory,
+  getBackupMeta,
+  getSafetySnapshots,
+  hasSafetySnapshot,
+  replaceBackupData,
+  restoreSafetySnapshot,
+  scanLocalDuplicates,
+  validateBackupJson,
+} from './backupSync';
 
 export interface BootstrapData {
   settings: AppSettings;
@@ -99,29 +126,61 @@ async function requestServer<T>(url: string, options?: RequestInit): Promise<T> 
   return data as T;
 }
 
+let activeFlushPromise: Promise<number> | null = null;
+
 export async function flushOutboxToServer(): Promise<number> {
-  const queue = getOutboxQueue();
-  if (queue.length === 0) return 0;
+  if (activeFlushPromise) return activeFlushPromise;
 
-  const remaining = [...queue];
-  let syncedCount = 0;
+  activeFlushPromise = (async () => {
+    const queue = getOutboxQueue();
+    if (queue.length === 0) return 0;
 
-  while (remaining.length > 0) {
-    const item = remaining[0];
-    try {
-      await fetchWithTimeout(item.endpoint, {
-        method: item.method,
-        body: item.body !== undefined ? JSON.stringify(item.body) : undefined,
-      });
-      remaining.shift();
-      syncedCount++;
-      setOutboxQueue(remaining);
-    } catch {
-      serverReachable = false;
-      break;
+    const remaining = [...queue];
+    let syncedCount = 0;
+
+    while (remaining.length > 0) {
+      const item = remaining[0];
+      try {
+        const res = await fetchWithTimeout(item.endpoint, {
+          method: item.method,
+          body: item.body !== undefined ? JSON.stringify(item.body) : undefined,
+        });
+        if (!res.ok && res.status >= 500) {
+          serverReachable = false;
+          break;
+        }
+        remaining.shift();
+        syncedCount++;
+        setOutboxQueue(remaining);
+      } catch {
+        serverReachable = false;
+        break;
+      }
     }
+    return syncedCount;
+  })().finally(() => {
+    activeFlushPromise = null;
+  });
+
+  return activeFlushPromise;
+}
+
+async function syncSnapshotFromHubIfOnline(): Promise<boolean> {
+  if (!isServerOnline()) return false;
+  try {
+    await flushOutboxToServer();
+    if (getOutboxQueue().length === 0) {
+      const res = await fetchWithTimeout('/api/backups/snapshot', undefined, 1500);
+      if (res.ok) {
+        const snapshot = (await res.json()) as Partial<OfflineDatabaseState>;
+        mergeServerSnapshot(snapshot);
+        return true;
+      }
+    }
+  } catch {
+    serverReachable = false;
   }
-  return syncedCount;
+  return false;
 }
 
 export const api = {
@@ -150,9 +209,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      // Keep localStorage in sync
-      const state = loadOfflineState();
-      state.visits = [...state.visits.filter((v) => v.id !== visit.id), visit];
+      upsertServerVisit(visit);
       return visit;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -169,7 +226,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ productId, qty }),
       });
-      offlineAddFoodToVisit(visitId, productId, qty);
+      upsertServerVisit(visit);
       return visit;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -185,7 +242,7 @@ export const api = {
       const visit = await requestServer<Visit>(`/api/visits/${visitId}/food/${itemId}`, {
         method: 'DELETE',
       });
-      offlineRemoveFoodFromVisit(visitId, itemId);
+      upsertServerVisit(visit);
       return visit;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -245,7 +302,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      offlineRecordSale(body);
+      upsertServerSale(sale, body.visitId, body.timeOutIso);
       return sale;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -268,7 +325,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      offlineAddExpense(body);
+      upsertServerExpense(exp);
       return exp;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -299,7 +356,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ openedBy, openingCash }),
       });
-      offlineOpenShift(openedBy, openingCash);
+      upsertServerShift(shift);
       return shift;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -320,10 +377,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ closedBy, countedCash, notes }),
       });
-      try {
-        offlineCloseShift(closedBy, countedCash, notes);
-      } catch {
-        // ignore if already closed locally
+      if (res?.shift) {
+        upsertServerShift(res.shift);
       }
       return res;
     } catch (err: any) {
@@ -347,7 +402,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      offlineSaveProduct(body);
+      upsertServerProduct(prod);
       return prod;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -370,7 +425,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      offlineSaveCustomer(body);
+      upsertServerCustomer(cust);
       return cust;
     } catch (err: any) {
       if (err?.isBusinessError) throw err;
@@ -460,6 +515,94 @@ export const api = {
   exportLocalBackup: () => downloadOfflineStateBackup(),
 
   importLocalBackup: (jsonText: string) => importOfflineStateBackup(jsonText),
+
+  syncSnapshotFromHubIfOnline,
+
+  exportDataBackup: async (): Promise<ExportBackupResult> => {
+    await syncSnapshotFromHubIfOnline();
+    return exportLocalBackupJson();
+  },
+
+  validateDataBackup: (jsonText: string, fileName?: string): ValidatedBackup =>
+    validateBackupJson(jsonText, fileName),
+
+  prepareDataBackupImport: async (
+    jsonText: string,
+    fileName?: string
+  ): Promise<ValidatedBackup> => {
+    await syncSnapshotFromHubIfOnline();
+    return validateBackupJson(jsonText, fileName);
+  },
+
+  applyDataBackup: async (
+    validated: ValidatedBackup,
+    mode: 'combine' | 'replace'
+  ): Promise<BackupSyncResult> => {
+    await syncSnapshotFromHubIfOnline();
+    const result =
+      mode === 'combine' ? combineBackupData(validated) : replaceBackupData(validated);
+    if (isServerOnline()) {
+      try {
+        await requestServer('/api/backups/import', {
+          method: 'POST',
+          body: JSON.stringify({
+            state: result.state,
+            reason: mode === 'combine' ? 'pre_combine' : 'pre_replace',
+          }),
+        });
+      } catch {
+        serverReachable = false;
+      }
+    }
+    return result;
+  },
+
+  scanDataDuplicates: (): DuplicateScanResult => scanLocalDuplicates(),
+
+  cleanupDataDuplicates: async (): Promise<BackupSyncResult> => {
+    await syncSnapshotFromHubIfOnline();
+    const result = cleanupLocalDuplicates();
+    if (isServerOnline()) {
+      try {
+        await requestServer('/api/backups/import', {
+          method: 'POST',
+          body: JSON.stringify({
+            state: result.state,
+            reason: 'pre_duplicate_cleanup',
+          }),
+        });
+      } catch {
+        serverReachable = false;
+      }
+    }
+    return result;
+  },
+
+  restoreDataSafetyCopy: async (snapshotId: string): Promise<BackupSyncResult> => {
+    const result = restoreSafetySnapshot(snapshotId);
+    if (isServerOnline()) {
+      try {
+        await requestServer('/api/backups/import', {
+          method: 'POST',
+          body: JSON.stringify({
+            state: result.state,
+            reason: 'pre_restore_safety',
+          }),
+        });
+      } catch {
+        serverReachable = false;
+      }
+    }
+    return result;
+  },
+
+  downloadDataSafetyCopy: (snapshotId: string): string => downloadSafetySnapshot(snapshotId),
+
+  getBackupMeta,
+  getBackupHistory,
+  getSafetySnapshots,
+  hasSafetySnapshot,
+  clearBackupHistory,
 
   syncNow: async () => {
     const count = await flushOutboxToServer();

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  AppSettings,
   Customer,
   ExpenseRecord,
   PaymentInput,
@@ -17,7 +18,7 @@ import {
   computeTimeCharge,
   isPlanActiveOnDate,
 } from '../../shared/billing';
-import { getSettings } from './db';
+import { getSettings, saveSettings } from './db';
 import { appendExpenseToCsv, appendSaleToCsv } from './csv';
 import { createDatabaseBackup } from './backup';
 
@@ -628,5 +629,289 @@ export class PosService {
       expenses,
       currentShift: this.getCurrentShift(),
     };
+  }
+
+  // --- FULL SNAPSHOT EXPORT / IMPORT (LOCAL-FIRST DEVICE SYNC) ---
+  exportSnapshot() {
+    const settings = getSettings(this.db);
+    const products = this.listProducts(true);
+    const customers = this.db
+      .prepare(
+        `SELECT id, name, member_card_no as memberCardNo, is_member as isMember, phone, created_at as createdAt
+         FROM customers ORDER BY id DESC`
+      )
+      .all() as unknown as Customer[];
+    const planSubs = this.listPlanSubs(false);
+
+    const visitRows = this.db
+      .prepare(
+        `SELECT id, customer_id as customerId, customer_name as customerName, member_card_no as memberCardNo,
+                is_member as isMember, plan_sub_id as planSubId, time_in as timeIn, time_out as timeOut,
+                status, notes
+         FROM visits ORDER BY id ASC`
+      )
+      .all() as unknown as Omit<Visit, 'foodItems'>[];
+
+    const getVisitFood = this.db.prepare(
+      `SELECT id, visit_id as visitId, product_id as productId, item_name as itemName,
+              qty, unit_price as unitPrice, amount
+       FROM visit_food_items WHERE visit_id = ?`
+    );
+
+    const visits: Visit[] = visitRows.map((v) => ({
+      ...v,
+      foodItems: getVisitFood.all(v.id) as unknown as VisitFoodItem[],
+    }));
+
+    const saleRows = this.db
+      .prepare(
+        `SELECT id, receipt_no as receiptNo, created_at as createdAt, staff_name as staffName,
+                customer_name as customerName, is_member as isMember, minutes_stayed as minutesStayed,
+                subtotal, discount, total, status
+         FROM sales ORDER BY id DESC`
+      )
+      .all() as unknown as Omit<SaleRecord, 'lines' | 'payments'>[];
+
+    const getLines = this.db.prepare(
+      'SELECT id, sale_id as saleId, type, item, qty, unit_price as unitPrice, amount FROM sale_lines WHERE sale_id = ?'
+    );
+    const getPays = this.db.prepare(
+      'SELECT method, amount, tendered, ref_no as refNo FROM payments WHERE sale_id = ?'
+    );
+
+    const sales: SaleRecord[] = saleRows.map((s) => ({
+      ...s,
+      lines: getLines.all(s.id) as unknown as SaleLine[],
+      payments: getPays.all(s.id) as unknown as PaymentInput[],
+    }));
+
+    const expenses = this.db
+      .prepare(
+        `SELECT id, created_at as createdAt, category, amount, method, note, staff_name as staffName
+         FROM expenses ORDER BY id DESC`
+      )
+      .all() as unknown as ExpenseRecord[];
+
+    const shifts = this.db
+      .prepare(
+        `SELECT id, opened_at as openedAt, closed_at as closedAt, opened_by as openedBy,
+                closed_by as closedBy, opening_cash as openingCash, counted_cash as countedCash,
+                expected_cash as expectedCash, notes
+         FROM shifts ORDER BY id ASC`
+      )
+      .all() as unknown as ShiftRecord[];
+
+    return {
+      settings,
+      products,
+      customers,
+      planSubs,
+      visits,
+      sales,
+      expenses,
+      shifts,
+    };
+  }
+
+  importStateSnapshot(
+    state: {
+      settings?: AppSettings;
+      products?: Product[];
+      customers?: Customer[];
+      planSubs?: PlanSub[];
+      visits?: Visit[];
+      sales?: SaleRecord[];
+      expenses?: ExpenseRecord[];
+      shifts?: ShiftRecord[];
+    },
+    reason: string = 'device_sync'
+  ): { backupFile: string } {
+    // VACUUM INTO cannot run inside a transaction; take safety SQLite backup first
+    const bk = createDatabaseBackup(this.db, reason);
+    const currentSettings = getSettings(this.db);
+    const nowIso = new Date().toISOString();
+
+    this.db.exec('BEGIN;');
+    try {
+      this.db.exec(`
+        DELETE FROM visit_food_items;
+        DELETE FROM visits;
+        DELETE FROM sale_lines;
+        DELETE FROM payments;
+        DELETE FROM sales;
+        DELETE FROM plan_subs;
+        DELETE FROM customers;
+        DELETE FROM expenses;
+        DELETE FROM shifts;
+        DELETE FROM products;
+      `);
+
+      if (state.settings) {
+        saveSettings(this.db, {
+          ...currentSettings,
+          ...state.settings,
+          backupFolder: currentSettings.backupFolder,
+        });
+      }
+
+      const insertProduct = this.db.prepare(
+        'INSERT INTO products (id, name, category, price, active) VALUES (?, ?, ?, ?, ?)'
+      );
+      for (const p of state.products || []) {
+        insertProduct.run(p.id ?? null, p.name, p.category, Number(p.price || 0), p.active ?? 1);
+      }
+
+      const insertCustomer = this.db.prepare(
+        'INSERT INTO customers (id, name, member_card_no, is_member, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      for (const c of state.customers || []) {
+        insertCustomer.run(
+          c.id ?? null,
+          c.name,
+          c.memberCardNo ?? null,
+          c.isMember ? 1 : 0,
+          c.phone ?? null,
+          c.createdAt || nowIso
+        );
+      }
+
+      const insertPlanSub = this.db.prepare(
+        `INSERT INTO plan_subs (id, customer_id, customer_name, plan_type, start_date, end_date, price, is_member, active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const ps of state.planSubs || []) {
+        insertPlanSub.run(
+          ps.id ?? null,
+          ps.customerId,
+          ps.customerName,
+          ps.planType,
+          ps.startDate,
+          ps.endDate,
+          Number(ps.price || 0),
+          ps.isMember ? 1 : 0,
+          ps.active ?? 1,
+          nowIso
+        );
+      }
+
+      const insertVisit = this.db.prepare(
+        `INSERT INTO visits (id, customer_id, customer_name, member_card_no, is_member, plan_sub_id, time_in, time_out, status, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const insertVisitFood = this.db.prepare(
+        `INSERT INTO visit_food_items (visit_id, product_id, item_name, qty, unit_price, amount)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      );
+      for (const v of state.visits || []) {
+        const res = insertVisit.run(
+          v.id ?? null,
+          v.customerId ?? null,
+          v.customerName,
+          v.memberCardNo ?? null,
+          v.isMember ? 1 : 0,
+          v.planSubId ?? null,
+          v.timeIn,
+          v.timeOut ?? null,
+          v.status || 'active',
+          v.notes ?? null
+        );
+        const insertedVisitId = Number(res.lastInsertRowid);
+        for (const f of v.foodItems || []) {
+          insertVisitFood.run(
+            insertedVisitId,
+            f.productId,
+            f.itemName,
+            Number(f.qty || 1),
+            Number(f.unitPrice || 0),
+            Number(f.amount || 0)
+          );
+        }
+      }
+
+      const insertSale = this.db.prepare(
+        `INSERT INTO sales (id, receipt_no, created_at, staff_name, customer_name, is_member, minutes_stayed, subtotal, discount, total, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const insertSaleLine = this.db.prepare(
+        'INSERT INTO sale_lines (sale_id, type, item, qty, unit_price, amount) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      const insertPayment = this.db.prepare(
+        'INSERT INTO payments (sale_id, method, amount, tendered, ref_no) VALUES (?, ?, ?, ?, ?)'
+      );
+      for (const s of state.sales || []) {
+        const res = insertSale.run(
+          s.id ?? null,
+          s.receiptNo,
+          s.createdAt,
+          s.staffName,
+          s.customerName,
+          s.isMember ? 1 : 0,
+          Number(s.minutesStayed || 0),
+          Number(s.subtotal || 0),
+          Number(s.discount || 0),
+          Number(s.total || 0),
+          s.status || 'paid'
+        );
+        const insertedSaleId = Number(res.lastInsertRowid);
+        for (const l of s.lines || []) {
+          insertSaleLine.run(
+            insertedSaleId,
+            l.type,
+            l.item,
+            Number(l.qty || 1),
+            Number(l.unitPrice || 0),
+            Number(l.amount || 0)
+          );
+        }
+        for (const p of s.payments || []) {
+          insertPayment.run(
+            insertedSaleId,
+            p.method,
+            Number(p.amount || 0),
+            p.tendered ?? null,
+            p.refNo ?? null
+          );
+        }
+      }
+
+      const insertExpense = this.db.prepare(
+        'INSERT INTO expenses (id, created_at, category, amount, method, note, staff_name) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      );
+      for (const e of state.expenses || []) {
+        insertExpense.run(
+          e.id ?? null,
+          e.createdAt,
+          e.category,
+          Number(e.amount || 0),
+          e.method || 'cash',
+          e.note || '',
+          e.staffName
+        );
+      }
+
+      const insertShift = this.db.prepare(
+        `INSERT INTO shifts (id, opened_at, closed_at, opened_by, closed_by, opening_cash, counted_cash, expected_cash, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const sh of state.shifts || []) {
+        insertShift.run(
+          sh.id ?? null,
+          sh.openedAt,
+          sh.closedAt ?? null,
+          sh.openedBy,
+          sh.closedBy ?? null,
+          Number(sh.openingCash || 0),
+          sh.countedCash ?? null,
+          sh.expectedCash ?? null,
+          sh.notes ?? null
+        );
+      }
+
+      this.db.exec('COMMIT;');
+      return { backupFile: bk.fileName };
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
+    }
   }
 }

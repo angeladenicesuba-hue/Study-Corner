@@ -105,7 +105,7 @@ export interface OutboxMutation {
 // Fallback memory store when running in Node tests without window.localStorage
 const memoryStorage = new Map<string, string>();
 
-function getRawStorage(key: string): string | null {
+export function readStorageItem(key: string): string | null {
   try {
     if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
       return globalThis.localStorage.getItem(key);
@@ -116,16 +116,42 @@ function getRawStorage(key: string): string | null {
   return memoryStorage.get(key) ?? null;
 }
 
-function setRawStorage(key: string, value: string): void {
+export function writeStorageItem(
+  key: string,
+  value: string,
+  options?: { throwOnQuota?: boolean }
+): void {
   try {
     if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
       globalThis.localStorage.setItem(key, value);
       return;
     }
-  } catch {
+  } catch (err) {
+    if (options?.throwOnQuota) {
+      throw err;
+    }
     // ignore quota/private mode errors
   }
   memoryStorage.set(key, value);
+}
+
+export function removeStorageItem(key: string): void {
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      globalThis.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  memoryStorage.delete(key);
+}
+
+function getRawStorage(key: string): string | null {
+  return readStorageItem(key);
+}
+
+function setRawStorage(key: string, value: string): void {
+  writeStorageItem(key, value);
 }
 
 export function createInitialOfflineState(): OfflineDatabaseState {
@@ -273,6 +299,107 @@ export function mergeServerLedger(res: LedgerResponse): void {
   state.expenses = Array.from(expMap.values()).sort((a, b) => b.id - a.id);
 
   state.lastServerSyncAt = new Date().toISOString();
+  saveOfflineState(state);
+}
+
+export function mergeServerSnapshot(snapshot: Partial<OfflineDatabaseState>): OfflineDatabaseState {
+  const state = loadOfflineState();
+  if (snapshot.settings) state.settings = snapshot.settings;
+  if (Array.isArray(snapshot.products)) state.products = snapshot.products;
+  if (Array.isArray(snapshot.customers)) state.customers = snapshot.customers;
+  if (Array.isArray(snapshot.planSubs)) state.planSubs = snapshot.planSubs;
+  if (Array.isArray(snapshot.visits)) state.visits = snapshot.visits;
+  if (Array.isArray(snapshot.sales)) state.sales = snapshot.sales;
+  if (Array.isArray(snapshot.expenses)) state.expenses = snapshot.expenses;
+  if (Array.isArray(snapshot.shifts)) state.shifts = snapshot.shifts;
+  state.lastServerSyncAt = new Date().toISOString();
+  return saveOfflineState(state);
+}
+
+export function upsertServerVisit(visit: Visit): void {
+  const state = loadOfflineState();
+  const idx = state.visits.findIndex((v) => v.id === visit.id);
+  if (idx >= 0) {
+    state.visits[idx] = visit;
+  } else {
+    state.visits.push(visit);
+  }
+  saveOfflineState(state);
+}
+
+export function upsertServerSale(
+  sale: SaleRecord,
+  checkedOutVisitId?: number,
+  timeOutIso?: string
+): void {
+  const state = loadOfflineState();
+  if (checkedOutVisitId) {
+    const visit = state.visits.find((v) => v.id === checkedOutVisitId);
+    if (visit) {
+      visit.status = 'checked_out';
+      visit.timeOut = timeOutIso || sale.createdAt;
+    }
+  }
+  const idx = state.sales.findIndex(
+    (s) => s.id === sale.id || (Boolean(sale.receiptNo) && s.receiptNo === sale.receiptNo)
+  );
+  if (idx >= 0) {
+    state.sales[idx] = sale;
+  } else {
+    state.sales.unshift(sale);
+  }
+  state.sales.sort((a, b) => {
+    const byDate = (b.createdAt || '').localeCompare(a.createdAt || '');
+    return byDate !== 0 ? byDate : (b.id || 0) - (a.id || 0);
+  });
+  saveOfflineState(state);
+}
+
+export function upsertServerExpense(expense: ExpenseRecord): void {
+  const state = loadOfflineState();
+  const idx = state.expenses.findIndex((e) => e.id === expense.id);
+  if (idx >= 0) {
+    state.expenses[idx] = expense;
+  } else {
+    state.expenses.unshift(expense);
+  }
+  state.expenses.sort((a, b) => {
+    const byDate = (b.createdAt || '').localeCompare(a.createdAt || '');
+    return byDate !== 0 ? byDate : (b.id || 0) - (a.id || 0);
+  });
+  saveOfflineState(state);
+}
+
+export function upsertServerShift(shift: ShiftRecord): void {
+  const state = loadOfflineState();
+  const idx = state.shifts.findIndex((s) => s.id === shift.id);
+  if (idx >= 0) {
+    state.shifts[idx] = shift;
+  } else {
+    state.shifts.push(shift);
+  }
+  saveOfflineState(state);
+}
+
+export function upsertServerCustomer(customer: Customer): void {
+  const state = loadOfflineState();
+  const idx = state.customers.findIndex((c) => c.id === customer.id);
+  if (idx >= 0) {
+    state.customers[idx] = customer;
+  } else {
+    state.customers.push(customer);
+  }
+  saveOfflineState(state);
+}
+
+export function upsertServerProduct(product: Product): void {
+  const state = loadOfflineState();
+  const idx = state.products.findIndex((p) => p.id === product.id);
+  if (idx >= 0) {
+    state.products[idx] = product;
+  } else {
+    state.products.push(product);
+  }
   saveOfflineState(state);
 }
 

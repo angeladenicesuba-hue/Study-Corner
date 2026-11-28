@@ -304,6 +304,20 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, bk);
     }
 
+    if (pathname === '/api/backups/snapshot' && req.method === 'GET') {
+      return sendJson(res, 200, service.exportSnapshot());
+    }
+
+    if (pathname === '/api/backups/import' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body || typeof body.state !== 'object' || body.state === null) {
+        return sendJson(res, 400, { error: 'Invalid backup import payload.' });
+      }
+      const result = service.importStateSnapshot(body.state, String(body.reason || 'device_sync'));
+      broadcastUpdate('backup_imported');
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
     if (pathname === '/api/auth/verify-pin' && req.method === 'POST') {
       const body = await readBody(req);
       const row = db

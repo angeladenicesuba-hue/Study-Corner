@@ -1,25 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   QrCode,
   Upload,
   Save,
   Plus,
-  HardDriveDownload,
   Smartphone,
   Utensils,
-  DollarSign,
   CheckCircle2,
   MonitorSmartphone,
   Sun,
   Moon,
-  Type,
   HelpCircle,
   RefreshCw,
   Download,
+  Trash2,
 } from 'lucide-react';
 import { AppSettings, Product } from '@shared/types';
 import { api } from '../api';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
+import { DataBackupSyncCard } from '../components/DataBackupSyncCard';
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -66,6 +65,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [banner, setBanner] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
+
+  useEffect(() => {
+    setFormSettings(settings);
+  }, [settings]);
 
   const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -126,30 +130,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       active: p.active,
     });
     onRefresh();
-  };
-
-  const handleCreateBackup = async () => {
-    const res = await api.createBackup();
-    setBanner(`Backup saved (${res.fileName}).`);
-    onRefresh();
-  };
-
-  const handleRestoreBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        if (typeof reader.result === 'string') {
-          api.importLocalBackup(reader.result);
-          setBanner('Backup restored.');
-          onRefresh();
-        }
-      } catch (err: any) {
-        setBanner(err?.message || 'Could not restore backup file.');
-      }
-    };
-    reader.readAsText(file);
   };
 
   const offlineStats = api.getOfflineStats();
@@ -559,136 +539,145 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 4: Sync, LAN & Backups */}
       {tab === 'sync' && (
-        <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">Multi-Device Sync & Backups</h2>
-            <p className="text-xs text-slate-600">
-              Connect tablets or phones over local Wi-Fi and manage database backups.
-            </p>
-          </div>
+        <div className="mx-auto max-w-2xl space-y-5">
+          <DataBackupSyncCard onRefresh={onRefresh} onNotify={setBanner} />
 
-          <div className="border-t border-slate-100 pt-4 space-y-1.5 text-xs">
-            <div className="font-bold text-slate-900">Tablet / Phone Wi-Fi Address</div>
-            {lanIps.length > 0 ? (
-              lanIps.map((ip) => (
-                <div key={ip} className="font-mono text-sm font-bold text-blue-700">
-                  http://{ip}:{port}
-                </div>
-              ))
-            ) : (
-              <div className="font-mono text-sm font-bold text-slate-800">http://localhost:{port}</div>
-            )}
-            <p className="text-slate-600">
-              Open this URL in Chrome or Safari on your tablet/phone and choose "Add to Home Screen".
-            </p>
-          </div>
-
-          <div className="border-t border-slate-100 pt-4 space-y-3 text-xs tabular-nums">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
-              <span>
-                Cached Sales: <strong className="text-slate-900">{offlineStats.salesCount}</strong>
-              </span>
-              <span>
-                Customers: <strong className="text-slate-900">{offlineStats.customersCount}</strong>
-              </span>
-              <span>
-                Pending Sync: <strong className="text-blue-700">{offlineStats.pendingSyncCount}</strong>
-              </span>
-            </div>
-            <div className="font-mono text-[11px] text-slate-600 break-all">
-              Data Folder: {dataDir}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">LAN Hub, App Version & Device Tools</h2>
+              <p className="text-xs text-slate-600">
+                Connect tablets or phones over local Wi-Fi and manage app updates.
+              </p>
             </div>
 
-            {/* App Version & In-App APK Updater */}
-            <div className="border-t border-slate-100 pt-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-slate-700">
-                  App Version:{' '}
-                  <strong className="text-slate-900">
-                    v{CURRENT_APP_BUILD.version}
-                    {CURRENT_APP_BUILD.buildNumber > 0
-                      ? ` (Build #${CURRENT_APP_BUILD.buildNumber})`
-                      : ` (${CURRENT_APP_BUILD.commit})`}
-                  </strong>
-                </div>
-                <button
-                  type="button"
-                  disabled={checkingUpdate}
-                  onClick={async () => {
-                    setCheckingUpdate(true);
-                    const res = await checkForAppUpdate();
-                    setUpdateResult(res);
-                    setCheckingUpdate(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                  <span>{checkingUpdate ? 'Checking...' : 'Check for Update'}</span>
-                </button>
+            <div className="border-t border-slate-100 pt-4 space-y-1.5 text-xs">
+              <div className="font-bold text-slate-900">Tablet / Phone Wi-Fi Address</div>
+              {lanIps.length > 0 ? (
+                lanIps.map((ip) => (
+                  <div key={ip} className="font-mono text-sm font-bold text-blue-700">
+                    http://{ip}:{port}
+                  </div>
+                ))
+              ) : (
+                <div className="font-mono text-sm font-bold text-slate-800">http://localhost:{port}</div>
+              )}
+              <p className="text-slate-600">
+                Open this URL in Chrome or Safari on your tablet/phone and choose &quot;Add to Home Screen&quot;.
+              </p>
+            </div>
+
+            <div className="border-t border-slate-100 pt-4 space-y-3 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                <span>
+                  Pending Sync: <strong className="text-blue-700">{offlineStats.pendingSyncCount}</strong>
+                </span>
+                <span className="font-mono text-[11px] text-slate-600 break-all">
+                  Data Folder: {dataDir}
+                </span>
               </div>
 
-              {updateResult && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                  {updateResult.error ? (
-                    <span className="text-slate-600">
-                      Could not check for updates ({updateResult.error}).
-                    </span>
-                  ) : updateResult.hasUpdate && updateResult.remote ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">
-                        Update ready: Build #{updateResult.remote.buildNumber}
-                      </span>
-                      <a
-                        href={updateResult.remote.apkUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download & Update APK</span>
-                      </a>
-                    </div>
-                  ) : (
-                    <span className="font-semibold text-emerald-800">
-                      You are on the latest release
-                      {updateResult.remote?.buildNumber
-                        ? ` (Latest Build #${updateResult.remote.buildNumber})`
-                        : '.'}
-                    </span>
-                  )}
+              {/* App Version & In-App APK Updater */}
+              <div className="border-t border-slate-100 pt-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-slate-700">
+                    App Version:{' '}
+                    <strong className="text-slate-900">
+                      v{CURRENT_APP_BUILD.version}
+                      {CURRENT_APP_BUILD.buildNumber > 0
+                        ? ` (Build #${CURRENT_APP_BUILD.buildNumber})`
+                        : ` (${CURRENT_APP_BUILD.commit})`}
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={async () => {
+                      setCheckingUpdate(true);
+                      const res = await checkForAppUpdate();
+                      setUpdateResult(res);
+                      setCheckingUpdate(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                    <span>{checkingUpdate ? 'Checking...' : 'Check for Update'}</span>
+                  </button>
                 </div>
-              )}
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleCreateBackup}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
-              >
-                <HardDriveDownload className="h-4 w-4" />
-                <span>Download Backup JSON</span>
-              </button>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50">
-                <Upload className="h-3.5 w-3.5" />
-                <span>Restore JSON</span>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={handleRestoreBackupFile}
-                  className="hidden"
-                />
-              </label>
-              {onOpenDeviceStudio && (
-                <button
-                  type="button"
-                  onClick={onOpenDeviceStudio}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-                >
-                  <MonitorSmartphone className="h-4 w-4 text-blue-600" />
-                  <span>Preview Responsive Layouts</span>
-                </button>
-              )}
+                {updateResult && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    {updateResult.error ? (
+                      <span className="text-slate-600">
+                        Could not check for updates ({updateResult.error}).
+                      </span>
+                    ) : updateResult.hasUpdate && updateResult.remote ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">
+                          Update ready: Build #{updateResult.remote.buildNumber}
+                        </span>
+                        <a
+                          href={updateResult.remote.apkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download & Update APK</span>
+                        </a>
+                      </div>
+                    ) : (
+                      <span className="font-semibold text-emerald-800">
+                        You are on the latest release
+                        {updateResult.remote?.buildNumber
+                          ? ` (Latest Build #${updateResult.remote.buildNumber})`
+                          : '.'}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {onOpenDeviceStudio && (
+                  <button
+                    type="button"
+                    onClick={onOpenDeviceStudio}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    <MonitorSmartphone className="h-4 w-4 text-blue-600" />
+                    <span>Preview Responsive Layouts</span>
+                  </button>
+                )}
+
+                {confirmClearCache ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => window.location.assign('/?clearCache=1')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Confirm Clear Cache</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearCache(false)}
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearCache(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
+                    <span>Clear Local Cache</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
