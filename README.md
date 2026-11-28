@@ -91,23 +91,8 @@ Other devices on the same Wi-Fi/LAN can connect via the host PC's local IP print
 ### First-Time Runtime Data & Default Staff PINs
 
 On first startup, the Hub server automatically creates `StudyCorner_Data/` (git-ignored) containing `study_corner.sqlite`, a placeholder `uploads/default-qrph.svg`, and `backups/`, and seeds:
-- Official Study Corner menu items, rate tiers, and plan packages.
-- Default staff PINs: **`1234`** (`Owner / Manager`) and **`0000`** (`Front Desk Staff`).
+- Official Study Corner menu items, rate tiers, and plan package.
 
-> **Security note:** Update the default staff PINs and upload your official shop QR Ph image in `Settings` before live store use.
-
----
-
-## Development
-
-Run the backend Hub and Vite frontend dev server in two terminals:
-
-```bash
-# Terminal 1: API & SQLite Hub (port 8787)
-npm run dev:server
-
-# Terminal 2: Vite dev server (port 5173, proxies /api and /uploads to 8787)
-npm run dev:web
 ```
 
 ### Available Scripts
