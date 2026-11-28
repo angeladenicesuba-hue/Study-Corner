@@ -3,6 +3,11 @@ name: Build Tauri Android APK & Windows Desktop
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**/*.md'
+      - '.gitignore'
+      - 'Study_Corner_POS_Complete_Guide.html'
+      - 'Study_Corner_POS_Complete_Guide.pdf'
   workflow_dispatch:
 
 jobs:
@@ -114,14 +119,11 @@ jobs:
           npm install
           npm install -D @tauri-apps/cli@latest
 
-      - name: Build Web Frontend (if needed)
-        shell: bash
-        run: |
-          if [ ! -d "dist/web" ]; then
-            npm run build
-          else
-            echo "Using existing dist/web folder"
-          fi
+      - name: Build Web Frontend with Build Metadata
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: npm run build
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
