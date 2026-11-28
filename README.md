@@ -123,20 +123,6 @@ npm run dev:web
 
 ---
 
-## Automated Releases (GitHub Actions + Tauri)
-
-[`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) builds and publishes **Android APK** (`Study-Corner-POS.apk`), **Windows Desktop** (`Study-Corner-POS-Setup.exe`, `Study-Corner-POS.msi`), and **`version.json`** to the `latest` GitHub Release on pushes to `main` (ignoring docs/ignore-only changes) or via manual `workflow_dispatch`.
-
-To publish **signed** release APKs (required for seamless in-place Android updates), configure these optional repository secrets:
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-If omitted, the workflow falls back to building a debug-signed APK.
-
----
-
 ## Project Structure
 
 ```text
