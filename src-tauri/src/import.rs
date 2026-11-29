@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(brownie["name"], "Brownie");
 
         let products = list(&c, "products").unwrap();
-        assert_eq!(products.len(), 16);
+        assert_eq!(products.len(), 23);
         assert_eq!(db::get(&c, "products", &seed_product_id(1)).unwrap().unwrap()["price"], 65);
 
         let sale = &list(&c, "sales").unwrap()[0];

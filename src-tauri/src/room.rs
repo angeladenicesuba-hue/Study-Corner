@@ -244,7 +244,7 @@ pub fn op_update(conn: &Connection, id: &str, input: RoomBookingInput) -> Result
 }
 
 fn room_line(item: &str, qty: i64, unit_price: i64) -> SaleLine {
-    SaleLine { line_type: "room".into(), item: item.into(), qty, unit_price, amount: qty * unit_price }
+    SaleLine { line_type: "room".into(), item: item.into(), qty, unit_price, amount: qty * unit_price, product_id: None }
 }
 
 fn room_sale(customer: &str, staff: &str, lines: Vec<SaleLine>, discount: Option<i64>, payments: Vec<PaymentInput>) -> RecordSaleInput {

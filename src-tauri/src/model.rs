@@ -61,6 +61,8 @@ pub struct Product {
     pub category: String,
     pub price: i64,
     pub active: i64,
+    #[serde(default)]
+    pub image_url: Option<String>,
     #[serde(flatten, default)]
     pub sync: SyncMeta,
 }
@@ -175,6 +177,8 @@ pub struct SaleLine {
     pub qty: i64,
     pub unit_price: i64,
     pub amount: i64,
+    #[serde(default)]
+    pub product_id: Option<String>,
     #[serde(flatten, default)]
     pub sync: SyncMeta,
 }

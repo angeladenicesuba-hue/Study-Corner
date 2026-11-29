@@ -2,6 +2,7 @@ pub mod billing;
 pub mod commands;
 pub mod db;
 pub mod import;
+pub mod inventory;
 pub mod merge;
 pub mod model;
 pub mod room;
@@ -36,6 +37,14 @@ pub fn run() {
       commands::open_shift,
       commands::close_shift,
       commands::save_product,
+      commands::remove_product,
+      commands::add_custom_item_to_visit,
+      inventory::list_inventory,
+      inventory::save_material,
+      inventory::remove_material,
+      inventory::set_product_materials,
+      inventory::restock_material,
+      inventory::count_material,
       commands::save_customer,
       commands::save_settings,
       commands::upload_qr_ph,

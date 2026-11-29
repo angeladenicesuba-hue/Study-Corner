@@ -23,13 +23,16 @@ var TABS = {
   Visits: spec_('studentId:s64,studentName:s200,memberCardNo:s40,isMember:b,planSubId:s64,timeIn:s40,timeOut:s40,status:s40,notes:s2000'),
   VisitItems: spec_('visitId:s64,productId:s64,itemName:s200,qty:n,unitPrice:n,amount:n'),
   Sales: spec_('receiptNo:s40,createdAt:s40,staffName:s200,customerName:s200,isMember:b,minutesStayed:n,subtotal:n,discount:n,total:n,status:s40'),
-  SaleLines: spec_('saleId:s64,type:s40,item:s200,qty:n,unitPrice:n,amount:n'),
+  SaleLines: spec_('saleId:s64,type:s40,item:s200,qty:n,unitPrice:n,amount:n,productId:s64'),
   Payments: spec_('saleId:s64,method:s40,amount:n,tendered:n,refNo:s100'),
   Expenses: spec_('createdAt:s40,category:s100,amount:n,method:s40,note:s2000,staffName:s200'),
   RoomBookings: spec_('customerName:s200,contact:s100,pax:n,startAt:s40,endAt:s40,status:s40,total:n,downpayment:n,paid:n,notes:s2000,createdAt:s40,extensionHours:n'),
   RoomCharges: spec_('bookingId:s64,label:s200,amount:n'),
   Shifts: spec_('openedAt:s40,closedAt:s40,openedBy:s200,closedBy:s200,openingCash:n,countedCash:n,expectedCash:n,notes:s2000'),
-  Products: spec_('name:s200,category:s100,price:n,active:b'),
+  Products: spec_('name:s200,category:s100,price:n,active:b,imageUrl:s45000'),
+  Materials: spec_('name:s200,unit:s40,lowAt:n'),
+  ProductMaterials: spec_('productId:s64,materialId:s64,qty:n'),
+  StockMoves: spec_('materialId:s64,delta:n,reason:s40,refId:s64,note:s500,createdAt:s40,staffName:s200'),
   Settings: spec_('key:s100,value:s20000')
 };
 

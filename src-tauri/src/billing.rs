@@ -77,6 +77,8 @@ pub struct SaleLine {
     pub qty: i64,
     pub unit_price: i64,
     pub amount: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -230,6 +232,7 @@ pub fn preview_checkout(
         qty: 1,
         unit_price: bill.amount,
         amount: bill.amount,
+        product_id: None,
     }];
     lines.extend_from_slice(food_lines);
     let subtotal = lines.iter().map(|l| l.amount).sum();
@@ -295,7 +298,7 @@ mod tests {
     }
 
     fn food(item: &str, qty: i64, unit: i64) -> SaleLine {
-        SaleLine { line_type: "food".into(), item: item.into(), qty, unit_price: unit, amount: qty * unit }
+        SaleLine { line_type: "food".into(), item: item.into(), qty, unit_price: unit, amount: qty * unit, product_id: None }
     }
 
     #[test]

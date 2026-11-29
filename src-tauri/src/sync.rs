@@ -43,13 +43,16 @@ const TABS: &[Tab] = &[
     Tab { name: "Visits", tbl: "visits", cols: "studentId:s,studentName:s,memberCardNo:s,isMember:b,planSubId:s,timeIn:s,timeOut:s,status:s,notes:s", renames: STUDENT_REF },
     Tab { name: "VisitItems", tbl: "visit_items", cols: "visitId:s,productId:s,itemName:s,qty:n,unitPrice:n,amount:n", renames: &[] },
     Tab { name: "Sales", tbl: "sales", cols: "receiptNo:s,createdAt:s,staffName:s,customerName:s,isMember:b,minutesStayed:n,subtotal:n,discount:n,total:n,status:s", renames: &[] },
-    Tab { name: "SaleLines", tbl: "sale_lines", cols: "saleId:s,type:s,item:s,qty:n,unitPrice:n,amount:n", renames: &[] },
+    Tab { name: "SaleLines", tbl: "sale_lines", cols: "saleId:s,type:s,item:s,qty:n,unitPrice:n,amount:n,productId:s", renames: &[] },
     Tab { name: "Payments", tbl: "payments", cols: "saleId:s,method:s,amount:n,tendered:n,refNo:s", renames: &[] },
     Tab { name: "Expenses", tbl: "expenses", cols: "createdAt:s,category:s,amount:n,method:s,note:s,staffName:s", renames: &[] },
     Tab { name: "RoomBookings", tbl: "room_bookings", cols: "customerName:s,contact:s,pax:n,startAt:s,endAt:s,status:s,total:n,downpayment:n,paid:n,notes:s,createdAt:s,extensionHours:n", renames: &[] },
     Tab { name: "RoomCharges", tbl: "room_charges", cols: "bookingId:s,label:s,amount:n", renames: &[] },
     Tab { name: "Shifts", tbl: "shifts", cols: "openedAt:s,closedAt:s,openedBy:s,closedBy:s,openingCash:n,countedCash:n,expectedCash:n,notes:s", renames: &[] },
-    Tab { name: "Products", tbl: "products", cols: "name:s,category:s,price:n,active:b", renames: &[] },
+    Tab { name: "Products", tbl: "products", cols: "name:s,category:s,price:n,active:b,imageUrl:s", renames: &[] },
+    Tab { name: "Materials", tbl: "materials", cols: "name:s,unit:s,lowAt:n", renames: &[] },
+    Tab { name: "ProductMaterials", tbl: "product_materials", cols: "productId:s,materialId:s,qty:n", renames: &[] },
+    Tab { name: "StockMoves", tbl: "stock_moves", cols: "materialId:s,delta:n,reason:s,refId:s,note:s,createdAt:s,staffName:s", renames: &[] },
     Tab { name: "Settings", tbl: "settings", cols: "key:s,value:s", renames: &[] },
 ];
 

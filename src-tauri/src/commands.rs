@@ -234,6 +234,24 @@ pub fn op_add_food(conn: &Connection, visit_id: &str, product_id: &str, qty: i64
     visit_json(conn, visit_id)
 }
 
+pub const MAX_CUSTOM_AMOUNT: i64 = 100_000;
+
+/// A one-off item that is not on the menu (e.g. something bought from the shelf).
+pub fn op_add_custom_item(conn: &Connection, visit_id: &str, label: &str, amount: i64) -> Result<Value> {
+    let visit = visit_json(conn, visit_id).map_err(|_| "Active visit not found")?;
+    if visit["status"] != "active" {
+        return Err("Active visit not found".into());
+    }
+    if amount <= 0 || amount > MAX_CUSTOM_AMOUNT {
+        return Err(format!("Amount must be between 1 and {MAX_CUSTOM_AMOUNT}").into());
+    }
+    let label = nonempty(Some(label.to_string())).unwrap_or_else(|| "Other item".into());
+    db::put(conn, "visit_items", &json!({
+        "visitId": visit_id, "productId": "", "itemName": label, "qty": 1, "unitPrice": amount, "amount": amount,
+    }))?;
+    visit_json(conn, visit_id)
+}
+
 pub fn op_remove_food(conn: &Connection, visit_id: &str, item_id: &str) -> Result<Value> {
     if db::get(conn, "visit_items", item_id)?.is_some_and(|f| f["visitId"] == visit_id) {
         db::soft_delete(conn, "visit_items", item_id)?;
@@ -248,12 +266,16 @@ pub fn op_preview_checkout(conn: &Connection, now: &str, visit_id: &str) -> Resu
         .as_array()
         .into_iter()
         .flatten()
-        .map(|f| SaleLine {
-            line_type: "food".into(),
-            item: s(f, "itemName"),
-            qty: i(f, "qty"),
-            unit_price: i(f, "unitPrice"),
-            amount: i(f, "amount"),
+        .map(|f| {
+            let product_id = nonempty(Some(s(f, "productId")));
+            SaleLine {
+                line_type: if product_id.is_some() { "food" } else { "other" }.into(),
+                item: s(f, "itemName"),
+                qty: i(f, "qty"),
+                unit_price: i(f, "unitPrice"),
+                amount: i(f, "amount"),
+                product_id,
+            }
         })
         .collect();
     let tiers: Vec<billing::RateTier> = serde_json::from_value(serde_json::to_value(&settings.tiers)?)?;
@@ -369,9 +391,10 @@ pub fn op_record_sale(conn: &Connection, now: &str, input: RecordSaleInput) -> R
         for l in &input.lines {
             lines.push(db::put(conn, "sale_lines", &json!({
                 "saleId": sale_id, "type": l.line_type, "item": l.item, "qty": l.qty,
-                "unitPrice": l.unit_price, "amount": l.amount,
+                "unitPrice": l.unit_price, "amount": l.amount, "productId": l.product_id,
             }))?);
         }
+        crate::inventory::deduct_for_sale(conn, at, &sale_id, &input.lines, &input.staff_name)?;
         let mut payments = vec![];
         for p in &input.payments {
             payments.push(db::put(conn, "payments", &json!({
@@ -480,7 +503,7 @@ pub fn op_get_ledger(conn: &Connection, now: &str, period: Option<String>) -> Re
     let period = nonempty(period).unwrap_or_else(|| manila_date(now));
     let sales = rev(paid_sales_in(conn, &period)?);
     let expenses = rev(expenses_in(conn, &period)?);
-    let mut by_category: HashMap<&str, i64> = HashMap::from([("time", 0), ("plan", 0), ("membership", 0), ("food", 0), ("room", 0)]);
+    let mut by_category: HashMap<&str, i64> = HashMap::from([("time", 0), ("plan", 0), ("membership", 0), ("food", 0), ("room", 0), ("other", 0)]);
     let mut by_payment: HashMap<&str, i64> = HashMap::from([("cash", 0), ("card", 0), ("qrph", 0)]);
     for sale in &sales {
         for l in sale["lines"].as_array().into_iter().flatten() {
@@ -590,20 +613,45 @@ pub struct ProductInput {
     pub category: String,
     pub price: i64,
     pub active: Option<i64>,
+    /// None keeps the current picture, "" removes it.
+    pub image_url: Option<String>,
 }
+
+/// Small WebP thumbnails fit in one Google Sheet cell (50,000 chars).
+pub const MAX_IMAGE_CHARS: usize = 45_000;
 
 pub fn op_save_product(conn: &Connection, input: ProductInput) -> Result<Value> {
     if input.name.trim().is_empty() {
         return Err("Product name is required".into());
     }
+    if input.price < 0 {
+        return Err("Price cannot be negative".into());
+    }
     let mut row = json!({
         "name": input.name.trim(), "category": input.category, "price": input.price,
         "active": input.active.unwrap_or(1),
     });
+    if let Some(img) = input.image_url {
+        if !img.is_empty() && (!img.starts_with("data:image/") || img.len() > MAX_IMAGE_CHARS) {
+            return Err("Picture must be a small image (it is resized automatically)".into());
+        }
+        row["imageUrl"] = json!(img);
+    }
     if let Some(id) = nonempty(input.id) {
         row["id"] = json!(id);
     }
     db::put(conn, "products", &row)
+}
+
+pub fn op_remove_product(conn: &Connection, id: &str) -> Result<Value> {
+    db::get(conn, "products", id)?.ok_or("Product not found")?;
+    db::atomic(conn, || {
+        for usage in db::list_where(conn, "product_materials", "productId", id)? {
+            db::soft_delete(conn, "product_materials", &s(&usage, "id"))?;
+        }
+        db::soft_delete(conn, "products", id)?;
+        Ok(json!({ "removed": id }))
+    })
 }
 
 #[derive(Deserialize)]
@@ -716,6 +764,16 @@ pub fn save_product(db: Db, input: ProductInput) -> CmdResult {
 }
 
 #[tauri::command]
+pub fn remove_product(db: Db, id: String) -> CmdResult {
+    with(&db, |c| op_remove_product(c, &id))
+}
+
+#[tauri::command]
+pub fn add_custom_item_to_visit(db: Db, visit_id: String, label: String, amount: i64) -> CmdResult {
+    with(&db, |c| op_add_custom_item(c, &visit_id, &label, amount))
+}
+
+#[tauri::command]
 pub fn save_customer(db: Db, input: CustomerInput) -> CmdResult {
     with(&db, |c| op_save_customer(c, &now(c)?, input))
 }
@@ -784,7 +842,7 @@ mod tests {
     }
 
     fn line(t: &str, amount: i64) -> SaleLine {
-        SaleLine { line_type: t.into(), item: t.into(), qty: 1, unit_price: amount, amount }
+        SaleLine { line_type: t.into(), item: t.into(), qty: 1, unit_price: amount, amount, product_id: None }
     }
 
     fn expense(amount: i64, method: &str, category: &str) -> ExpenseInput {
@@ -942,7 +1000,7 @@ mod tests {
         .unwrap();
         assert_eq!(id(&upd), id(&cust));
         assert_eq!(upd["memberCardNo"], "M-1");
-        let p = op_save_product(&c, ProductInput { id: None, name: "Tea".into(), category: "other".into(), price: 50, active: None }).unwrap();
+        let p = op_save_product(&c, ProductInput { id: None, name: "Tea".into(), category: "other".into(), price: 50, active: None, image_url: None }).unwrap();
         assert_eq!(p["active"], 1);
         let status = op_sync_status(&c).unwrap();
         assert_eq!(status["sheetConfigured"], false);

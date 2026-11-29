@@ -42,7 +42,7 @@ const TABLES: &[Table] = &[
         ("minutes_stayed", I), ("subtotal", I), ("discount", I), ("total", I), ("status", T),
     ]},
     Table { name: "sale_lines", cols: &[
-        ("sale_id", T), ("type", T), ("item", T), ("qty", I), ("unit_price", I), ("amount", I),
+        ("sale_id", T), ("type", T), ("item", T), ("qty", I), ("unit_price", I), ("amount", I), ("product_id", T),
     ]},
     Table { name: "payments", cols: &[
         ("sale_id", T), ("method", T), ("amount", I), ("tendered", I), ("ref_no", T),
@@ -54,7 +54,13 @@ const TABLES: &[Table] = &[
         ("opened_at", T), ("closed_at", T), ("opened_by", T), ("closed_by", T), ("opening_cash", I),
         ("counted_cash", I), ("expected_cash", I), ("notes", T),
     ]},
-    Table { name: "products", cols: &[("name", T), ("category", T), ("price", I), ("active", I)] },
+    Table { name: "products", cols: &[("name", T), ("category", T), ("price", I), ("active", I), ("image_url", T)] },
+    Table { name: "materials", cols: &[("name", T), ("unit", T), ("low_at", I)] },
+    Table { name: "product_materials", cols: &[("product_id", T), ("material_id", T), ("qty", I)] },
+    // Append-only: stock = SUM(delta), so offline devices never overwrite each other's counts.
+    Table { name: "stock_moves", cols: &[
+        ("material_id", T), ("delta", I), ("reason", T), ("ref_id", T), ("note", T), ("created_at", T), ("staff_name", T),
+    ]},
     Table { name: "room_bookings", cols: &[
         ("customer_name", T), ("contact", T), ("pax", I), ("start_at", T), ("end_at", T), ("status", T),
         ("total", I), ("downpayment", I), ("paid", I), ("notes", T), ("created_at", T), ("extension_hours", I),
@@ -72,6 +78,8 @@ const INDEXES: &[(&str, &str)] = &[
     ("plan_subs", "customer_id"),
     ("room_bookings", "start_at"),
     ("room_charges", "booking_id"),
+    ("product_materials", "product_id"),
+    ("stock_moves", "material_id"),
 ];
 
 fn table(name: &str) -> Result<&'static Table> {
@@ -192,6 +200,75 @@ fn migrate(conn: &Connection) -> Result<()> {
             Ok(())
         })?;
     }
+    if version < 4 {
+        atomic(conn, || {
+            add_column(conn, "products", "image_url", T)?;
+            add_column(conn, "sale_lines", "product_id", T)?;
+            create_tables(conn)?;
+            seed_menu_v4(conn)?;
+            conn.execute_batch("PRAGMA user_version = 4")?;
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+fn add_column(conn: &Connection, tbl: &str, col: &str, ty: &str) -> Result<()> {
+    let exists: bool = conn.query_row(
+        &format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{tbl}') WHERE name = ?1"),
+        [col],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        conn.execute_batch(&format!("ALTER TABLE {tbl} ADD COLUMN \"{col}\" {ty}"))?;
+    }
+    Ok(())
+}
+
+const MENU_V4_PRODUCTS: &[(usize, &str, &str, i64)] = &[
+    (16, "Ice Coffee Caramel Macchiato (12oz)", "iced_coffee", 95),
+    (17, "Ice Coffee Dark Mocha (12oz)", "iced_coffee", 95),
+];
+
+/// Sample retail shelf (removable): product seed n, material seed n, starting stock.
+const SAMPLE_RETAIL: &[(usize, &str, i64, &str)] = &[
+    (18, "Pancit Canton", 25, "Pancit Canton pack"),
+    (19, "Coke (can)", 40, "Coke can"),
+    (20, "Sprite (can)", 40, "Sprite can"),
+    (21, "Royal (can)", 40, "Royal can"),
+    (22, "Bottled Water", 20, "Bottled water"),
+];
+pub const SAMPLE_STOCK: i64 = 24;
+const SAMPLE_LOW_AT: i64 = 6;
+
+/// Stable seed ids per kind so every device seeds the same rows.
+pub fn seed_id(kind: u8, n: usize) -> String {
+    format!("00000000-0000-4000-80{kind:02}-{n:012}")
+}
+
+fn seed_menu_v4(conn: &Connection) -> Result<()> {
+    let device = device_id(conn)?;
+    let seed = |tbl: &str, id: &str, row: Value| write_row(conn, table(tbl)?, &row, id, SEED_STAMP, &device, false);
+    for &(n, name, category, price) in MENU_V4_PRODUCTS {
+        let id = seed_product_id(n);
+        seed("products", &id, serde_json::json!({ "name": name, "category": category, "price": price, "active": 1 }))?;
+    }
+    for &(n, name, price, material) in SAMPLE_RETAIL {
+        let pid = seed_product_id(n);
+        let (mid, uid, sid) = (seed_id(1, n), seed_id(2, n), seed_id(3, n));
+        seed("products", &pid, serde_json::json!({ "name": name, "category": "retail", "price": price, "active": 1 }))?;
+        seed("materials", &mid, serde_json::json!({ "name": material, "unit": "pcs", "lowAt": SAMPLE_LOW_AT }))?;
+        seed("product_materials", &uid, serde_json::json!({ "productId": pid, "materialId": mid, "qty": 1 }))?;
+        seed("stock_moves", &sid, serde_json::json!({
+            "materialId": mid, "delta": SAMPLE_STOCK, "reason": "count", "note": "Sample starting stock",
+            "createdAt": SEED_STAMP, "staffName": "",
+        }))?;
+    }
+    // Menu board: Lunch & Dinner and Milo Godzilla marked not available. Only untouched seeds change.
+    conn.execute(
+        "UPDATE products SET active = 0 WHERE updated_at = ?1 AND (category = 'lunch_dinner' OR id = ?2)",
+        rusqlite::params![SEED_STAMP, seed_product_id(12)],
+    )?;
     Ok(())
 }
 
@@ -592,10 +669,10 @@ mod tests {
     fn migrates_from_empty_and_seeds() {
         let c = db();
         let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
         assert_eq!(device_id(&c).unwrap().len(), 36);
         let products = list(&c, "products").unwrap();
-        assert_eq!(products.len(), 15);
+        assert_eq!(products.len(), 22);
         assert_eq!(products[0]["id"], seed_product_id(1));
         assert_eq!(products[0]["updatedAt"], SEED_STAMP);
         assert_eq!(get_app_settings(&c).unwrap(), default_app_settings());
@@ -613,7 +690,7 @@ mod tests {
         drop(first);
         let again = open(&path).unwrap();
         assert_eq!(device_id(&again).unwrap(), dev);
-        assert_eq!(list(&again, "products").unwrap().len(), 15);
+        assert_eq!(list(&again, "products").unwrap().len(), 22);
         assert_eq!(list(&again, "expenses").unwrap().len(), 1);
         std::fs::remove_dir_all(dir).ok();
     }
@@ -644,7 +721,7 @@ mod tests {
         let pid = seed_product_id(1);
         soft_delete(&c, "products", &pid).unwrap();
         assert!(get(&c, "products", &pid).unwrap().is_none());
-        assert_eq!(list(&c, "products").unwrap().len(), 14);
+        assert_eq!(list(&c, "products").unwrap().len(), 21);
         assert_eq!(row_as_json(&c, "products", &pid).unwrap().unwrap()["deleted"], true);
         assert_eq!(pending_outbox(&c, 10).unwrap().len(), 1);
     }
@@ -655,7 +732,7 @@ mod tests {
         let remote = json!({
             "id": "11111111-1111-4111-8111-111111111111", "updatedAt": "2026-05-05T05:05:05.000Z",
             "deviceId": "other-device", "deleted": false, "name": "Latte", "category": "iced_coffee",
-            "price": 99, "active": 1
+            "price": 99, "active": 1, "imageUrl": null
         });
         apply_remote_row(&c, "products", &remote).unwrap();
         assert!(pending_outbox(&c, 10).unwrap().is_empty());
