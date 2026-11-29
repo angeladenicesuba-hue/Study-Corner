@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Users, CreditCard, AlertTriangle } from 'lucide-react';
+import { Users, CreditCard, AlertTriangle, ClipboardList } from 'lucide-react';
 import { AppSettings, Customer, PlanSub, Product, SaleRecord, Visit } from '@shared/types';
+import { SheetStatus } from '../api';
 import { WhosInView } from './WhosInView';
 import { PlansView } from './PlansView';
 import { DuplicatesView } from './DuplicatesView';
+import { StudentsView } from './StudentsView';
 
-export type StudySubTab = 'whos_in' | 'plans';
+export type StudySubTab = 'whos_in' | 'plans' | 'registrations';
 
 interface StudyViewProps {
   subTab: StudySubTab;
@@ -19,6 +21,8 @@ interface StudyViewProps {
   onRefresh: () => void;
   onSaleCompleted: (sale: SaleRecord) => void;
   duplicateCount?: number;
+  sheet?: SheetStatus | null;
+  onOpenSheetSettings?: () => void;
 }
 
 export const StudyView: React.FC<StudyViewProps> = ({
@@ -33,6 +37,8 @@ export const StudyView: React.FC<StudyViewProps> = ({
   onRefresh,
   onSaleCompleted,
   duplicateCount = 0,
+  sheet,
+  onOpenSheetSettings,
 }) => {
   const [showDupes, setShowDupes] = useState(false);
   const tabs: Array<{
@@ -51,6 +57,12 @@ export const StudyView: React.FC<StudyViewProps> = ({
       id: 'plans',
       label: 'Plans & Members',
       icon: <CreditCard className="h-4 w-4" />,
+    },
+    {
+      id: 'registrations',
+      label: 'Registrations',
+      icon: <ClipboardList className="h-4 w-4" />,
+      badge: customers.length,
     },
   ];
 
@@ -72,7 +84,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
           </span>
         </button>
       )}
-      {/* Centered 2-Tab Sub-Navigation Bar */}
+      {/* Centered 3-Tab Sub-Navigation Bar */}
       <div className="flex justify-center">
         <div
           role="tablist"
@@ -137,6 +149,20 @@ export const StudyView: React.FC<StudyViewProps> = ({
           planSubs={planSubs}
           staffName={staffName}
           onSaleCompleted={onSaleCompleted}
+          onCheckedIn={() => {
+            onRefresh();
+            onSubTabChange('whos_in');
+          }}
+        />
+      )}
+
+      {subTab === 'registrations' && (
+        <StudentsView
+          customers={customers}
+          planSubs={planSubs}
+          sheet={sheet}
+          onRefresh={onRefresh}
+          onOpenSheetSettings={onOpenSheetSettings}
           onCheckedIn={() => {
             onRefresh();
             onSubTabChange('whos_in');

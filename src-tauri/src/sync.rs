@@ -253,6 +253,13 @@ fn push(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Re
     }
 }
 
+fn form_start_row(conn: &Connection) -> db::Result<i64> {
+    Ok(db::get_meta(conn, "sheet_form_start_row")?
+        .and_then(|v| v.parse::<i64>().ok())
+        .filter(|&r| r >= 2)
+        .unwrap_or(2))
+}
+
 fn pull(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Reply) -> Result<Option<String>, String> {
     let (since, since_row) = {
         let conn = lock(db)?;
@@ -261,7 +268,11 @@ fn pull(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Re
             .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
             .map(|t| (t.with_timezone(&Utc) - Span::minutes(PULL_OVERLAP_MINUTES)).to_rfc3339_opts(SecondsFormat::Millis, true))
             .unwrap_or_default();
-        let row: i64 = db::get_meta(&conn, "form_row_seen").map_err(es)?.and_then(|r| r.parse().ok()).unwrap_or(1);
+        let start_row = form_start_row(&conn).map_err(es)?;
+        let mut row: i64 = db::get_meta(&conn, "form_row_seen").map_err(es)?.and_then(|r| r.parse().ok()).unwrap_or(1);
+        if start_row > 1 {
+            row = row.max(start_row - 1);
+        }
         (since, row)
     };
     let reply = check(send(&json!({ "token": token, "action": "pull", "since": since, "sinceRow": since_row }))?)?;
@@ -339,6 +350,7 @@ fn clean(key: &str, v: &str) -> String {
     match key {
         "mobile" => students::normalize_mobile(v).unwrap_or_else(|| v.trim().to_string()),
         "email" => students::normalize_email(v),
+        "memberCardNo" => students::normalize_member_card(v).unwrap_or_default(),
         _ => v.trim().to_string(),
     }
 }
@@ -363,8 +375,19 @@ fn link_student(conn: &Connection, student_id: &str, form: &Record, form_row: Op
     for (key, local) in [("fullName", "name"), ("mobile", "phone"), ("email", "email"), ("school", "school"),
                          ("suggestions", "suggestions"), ("memberCardNo", "memberCardNo"), ("studentNo", "studentNo")] {
         let value = clean(key, field(form, key));
-        if text(&student[local]).trim().is_empty() && !value.is_empty() {
+        let existing_empty = if key == "memberCardNo" {
+            students::normalize_member_card(&text(&student[local])).is_none()
+        } else {
+            text(&student[local]).trim().is_empty()
+        };
+        if existing_empty && !value.is_empty() {
             patch.insert(local.into(), json!(value));
+            if key == "memberCardNo" {
+                patch.insert("isMember".into(), json!(1));
+            }
+        } else if key == "memberCardNo" && !text(&student[local]).trim().is_empty() && existing_empty {
+            patch.insert("memberCardNo".into(), Value::Null);
+            patch.insert("isMember".into(), json!(0));
         }
     }
     if student["formRow"].is_null() && form_row.is_some() {
@@ -386,6 +409,13 @@ fn store_duplicate(conn: &Connection, form: &Record, form_row: i64, candidates: 
     Ok(())
 }
 
+fn is_blank_form_row(form: &Record) -> bool {
+    field(form, "fullName").is_empty()
+        && field(form, "mobile").is_empty()
+        && field(form, "email").is_empty()
+        && students::normalize_member_card(field(form, "memberCardNo")).is_none()
+}
+
 fn apply_forms(conn: &Connection, rows: &Value) -> db::Result<Option<String>> {
     let Some(list) = rows.as_array().filter(|l| !l.is_empty()) else { return Ok(None) };
     let headers: Vec<String> = list
@@ -397,19 +427,27 @@ fn apply_forms(conn: &Connection, rows: &Value) -> db::Result<Option<String>> {
         .collect();
     let map = students::map_headers(&headers);
     let seen: i64 = db::get_meta(conn, "form_row_seen")?.and_then(|r| r.parse().ok()).unwrap_or(1);
+    let start_row = form_start_row(conn)?;
 
     let mut forms = Vec::new();
     let mut numbers = Vec::new();
-    let mut last = seen;
+    let mut last = seen.max(start_row - 1);
     for r in list {
         let n = r["_row"].as_i64().unwrap_or(0);
+        if n < start_row {
+            continue;
+        }
         last = last.max(n);
         let known: i64 = conn.query_row("SELECT COUNT(*) FROM students WHERE form_row = ?1", [n], |c| c.get(0))?;
         if n <= seen || known > 0 {
             continue;
         }
         let values: Vec<String> = headers.iter().map(|h| text(&r[h.as_str()])).collect();
-        forms.push(map.record(&values));
+        let form = map.record(&values);
+        if is_blank_form_row(&form) {
+            continue;
+        }
+        forms.push(form);
         numbers.push(n);
     }
 
@@ -543,6 +581,19 @@ pub fn status(db: &Mutex<Connection>, st: &SyncState) -> CmdResult {
                 .map_err(es)?,
             None => false,
         };
+    let form_tab = db::get_meta(&conn, "sheet_form_tab").map_err(es)?.filter(|s| !s.is_empty());
+    let form_url = db::get_meta(&conn, "sheet_form_url").map_err(es)?.filter(|s| !s.is_empty());
+    let form_start_row = form_start_row(&conn).map_err(es)?;
+    let form_row_seen: i64 = db::get_meta(&conn, "form_row_seen").map_err(es)?.and_then(|r| r.parse().ok()).unwrap_or(1);
+    let has_form_trigger = db::get_meta(&conn, "sheet_has_form_trigger").map_err(es)?.and_then(|v| match v.as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    });
+    let tabs: Vec<String> = db::get_meta(&conn, "sheet_tabs")
+        .map_err(es)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     Ok(json!({
         "configured": configured,
         "url": if unlocked { db::get_meta(&conn, "sheet_url").map_err(es)? } else { None },
@@ -553,6 +604,12 @@ pub fn status(db: &Mutex<Connection>, st: &SyncState) -> CmdResult {
         "pendingCount": count("SELECT COUNT(*) FROM outbox")?,
         "duplicateCount": count("SELECT COUNT(*) FROM possible_duplicates")?,
         "stale": stale,
+        "formTab": form_tab,
+        "formUrl": form_url,
+        "formStartRow": form_start_row,
+        "formRowSeen": form_row_seen,
+        "hasFormTrigger": has_form_trigger,
+        "tabs": tabs,
     }))
 }
 
@@ -620,7 +677,15 @@ fn valid_url(url: &str) -> bool {
 /// Everything must reach the new sheet: queue all rows and forget what the old sheet had.
 fn reset_for_new_sheet(conn: &Connection) -> db::Result<()> {
     let now = db::now(conn)?;
-    conn.execute_batch("DELETE FROM sync_base; DELETE FROM meta WHERE key IN ('last_pull', 'form_row_seen', 'last_sync_at', 'last_error'); UPDATE students SET form_row = NULL;")?;
+    conn.execute_batch(
+        "DELETE FROM sync_base;
+         DELETE FROM possible_duplicates;
+         DELETE FROM meta WHERE key IN (
+             'last_pull', 'form_row_seen', 'last_sync_at', 'last_error',
+             'sheet_form_tab', 'sheet_form_url', 'sheet_form_start_row', 'sheet_tabs', 'sheet_has_form_trigger'
+         );
+         UPDATE students SET form_row = NULL;",
+    )?;
     for tab in TABS {
         conn.execute(
             &format!("INSERT INTO outbox (tbl, id, queued_at) SELECT '{0}', id, ?1 FROM {0} WHERE true
@@ -631,7 +696,57 @@ fn reset_for_new_sheet(conn: &Connection) -> db::Result<()> {
     Ok(())
 }
 
-pub fn connect(db: &Mutex<Connection>, st: &SyncState, url: &str, token: &str, send: &mut impl FnMut(&Value) -> Reply) -> CmdResult {
+fn delete_meta(conn: &Connection, key: &str) -> db::Result<()> {
+    conn.execute("DELETE FROM meta WHERE key = ?1", [key])?;
+    Ok(())
+}
+
+fn save_opt_meta(conn: &Connection, key: &str, val: Option<&str>) -> db::Result<()> {
+    match val.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => db::set_meta(conn, key, s),
+        None => delete_meta(conn, key),
+    }
+}
+
+fn save_sheet_meta(conn: &Connection, reply: &Value, clear_missing: bool) -> db::Result<()> {
+    if reply.get("formTab").is_some() || clear_missing {
+        save_opt_meta(conn, "sheet_form_tab", reply["formTab"].as_str())?;
+    }
+    if reply.get("formUrl").is_some() || clear_missing {
+        save_opt_meta(conn, "sheet_form_url", reply["formUrl"].as_str())?;
+    }
+    if let Some(start) = reply["formStartRow"].as_i64() {
+        if start >= 2 {
+            db::set_meta(conn, "sheet_form_start_row", &start.to_string())?;
+        } else {
+            delete_meta(conn, "sheet_form_start_row")?;
+        }
+    } else if clear_missing {
+        delete_meta(conn, "sheet_form_start_row")?;
+    }
+    if let Some(tabs) = reply["tabs"].as_array() {
+        let names: Vec<String> = tabs.iter().filter_map(|v| v.as_str().map(String::from)).collect();
+        db::set_meta(conn, "sheet_tabs", &serde_json::to_string(&names)?)?;
+    } else if clear_missing {
+        delete_meta(conn, "sheet_tabs")?;
+    }
+    if reply.get("hasFormTrigger").is_some() || clear_missing {
+        match reply["hasFormTrigger"].as_bool() {
+            Some(b) => db::set_meta(conn, "sheet_has_form_trigger", if b { "true" } else { "false" })?,
+            None => delete_meta(conn, "sheet_has_form_trigger")?,
+        }
+    }
+    Ok(())
+}
+
+pub fn connect(
+    db: &Mutex<Connection>,
+    st: &SyncState,
+    url: &str,
+    token: &str,
+    start_row: Option<i64>,
+    send: &mut impl FnMut(&Value) -> Reply,
+) -> CmdResult {
     require_unlocked(st)?;
     let (url, token) = (url.trim(), token.trim());
     if !valid_url(url) {
@@ -640,7 +755,7 @@ pub fn connect(db: &Mutex<Connection>, st: &SyncState, url: &str, token: &str, s
     if token.is_empty() {
         return Err("Enter the token".into());
     }
-    let reply = send(&json!({ "token": token, "action": "ping" })).map_err(|e| {
+    let mut reply = send(&json!({ "token": token, "action": "ping" })).map_err(|e| {
         if e == NOT_JSON { "Link is not an Apps Script web app (or it is not shared with Anyone)".to_string() } else { e }
     })?;
     if reply["ok"] != Value::Bool(true) {
@@ -650,6 +765,15 @@ pub fn connect(db: &Mutex<Connection>, st: &SyncState, url: &str, token: &str, s
             None => "Wrong token".into(),
         });
     }
+    let custom_start = start_row.filter(|&r| r >= 2);
+    if let Some(r) = custom_start {
+        let cfg = send(&json!({ "token": token, "action": "configure", "formStartRow": r }))?;
+        if cfg["ok"] == Value::Bool(true) {
+            reply = cfg;
+        } else if cfg["error"].as_str() != Some("unknown action") {
+            check(cfg)?;
+        }
+    }
     {
         let conn = lock(db)?;
         db::atomic(&conn, || {
@@ -657,7 +781,110 @@ pub fn connect(db: &Mutex<Connection>, st: &SyncState, url: &str, token: &str, s
                 reset_for_new_sheet(&conn)?;
             }
             db::set_meta(&conn, "sheet_url", url)?;
-            db::set_meta(&conn, "sheet_token", token)
+            db::set_meta(&conn, "sheet_token", token)?;
+            save_sheet_meta(&conn, &reply, true)?;
+            if let Some(r) = custom_start {
+                db::set_meta(&conn, "sheet_form_start_row", &r.to_string())?;
+                db::set_meta(&conn, "form_row_seen", &(r - 1).to_string())?;
+                conn.execute("DELETE FROM possible_duplicates WHERE form_row < ?1", [r])?;
+            } else {
+                let effective = form_start_row(&conn)?;
+                if effective > 2 && db::get_meta(&conn, "form_row_seen")?.is_none() {
+                    db::set_meta(&conn, "form_row_seen", &(effective - 1).to_string())?;
+                }
+            }
+            Ok(())
+        })
+        .map_err(es)?;
+    }
+    nudge();
+    status(db, st)
+}
+
+pub fn configure(
+    db: &Mutex<Connection>,
+    st: &SyncState,
+    start_row: Option<i64>,
+    form_tab: Option<String>,
+    send: &mut impl FnMut(&Value) -> Reply,
+) -> CmdResult {
+    require_unlocked(st)?;
+    let (_, token) = saved(db)?.ok_or("Connect a sheet first")?;
+    let mut req = Map::new();
+    req.insert("token".into(), json!(token));
+    req.insert("action".into(), json!("configure"));
+    let normalized_start = start_row.map(|r| r.max(2));
+    if let Some(r) = normalized_start {
+        req.insert("formStartRow".into(), json!(r));
+    }
+    if let Some(tab) = &form_tab {
+        req.insert("formTab".into(), json!(tab.trim()));
+    }
+    let reply = check(send(&Value::Object(req))?)?;
+    {
+        let conn = lock(db)?;
+        db::atomic(&conn, || {
+            let prev_start = form_start_row(&conn)?;
+            save_sheet_meta(&conn, &reply, false)?;
+            if let Some(r) = normalized_start {
+                db::set_meta(&conn, "sheet_form_start_row", &r.to_string())?;
+            }
+            let new_start = normalized_start.unwrap_or_else(|| form_start_row(&conn).unwrap_or(2));
+            if new_start != prev_start {
+                db::set_meta(&conn, "form_row_seen", &(new_start - 1).max(1).to_string())?;
+                conn.execute("DELETE FROM possible_duplicates WHERE form_row < ?1", [new_start])?;
+            }
+            Ok(())
+        })
+        .map_err(es)?;
+    }
+    nudge();
+    status(db, st)
+}
+
+pub fn setup_form(
+    db: &Mutex<Connection>,
+    st: &SyncState,
+    create_form: bool,
+    form_start_row_arg: Option<i64>,
+    form_title: Option<String>,
+    force_new: Option<bool>,
+    send: &mut impl FnMut(&Value) -> Reply,
+) -> CmdResult {
+    require_unlocked(st)?;
+    let (_, token) = saved(db)?.ok_or("Connect a sheet first")?;
+    let mut req = Map::new();
+    req.insert("token".into(), json!(token));
+    req.insert("action".into(), json!("setup"));
+    req.insert("createForm".into(), json!(create_form));
+    if force_new.unwrap_or(false) {
+        req.insert("forceNew".into(), json!(true));
+    }
+    let normalized_start = form_start_row_arg.map(|r| r.max(2));
+    if let Some(r) = normalized_start {
+        req.insert("formStartRow".into(), json!(r));
+    }
+    if let Some(title) = form_title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        req.insert("formTitle".into(), json!(title));
+    }
+    let reply = check(send(&Value::Object(req))?)?;
+    {
+        let conn = lock(db)?;
+        db::atomic(&conn, || {
+            save_sheet_meta(&conn, &reply, false)?;
+            if let Some(r) = normalized_start {
+                db::set_meta(&conn, "sheet_form_start_row", &r.to_string())?;
+                db::set_meta(&conn, "form_row_seen", &(r - 1).max(1).to_string())?;
+                conn.execute("DELETE FROM possible_duplicates WHERE form_row < ?1", [r])?;
+            } else if force_new.unwrap_or(false) {
+                db::set_meta(&conn, "sheet_form_start_row", "2")?;
+                db::set_meta(&conn, "form_row_seen", "1")?;
+            } else if let Some(r) = reply["formStartRow"].as_i64().filter(|&r| r > 2)
+                && db::get_meta(&conn, "form_row_seen")?.is_none()
+            {
+                db::set_meta(&conn, "form_row_seen", &(r - 1).to_string())?;
+            }
+            Ok(())
         })
         .map_err(es)?;
     }
@@ -667,7 +894,15 @@ pub fn connect(db: &Mutex<Connection>, st: &SyncState, url: &str, token: &str, s
 
 pub fn disconnect(db: &Mutex<Connection>, st: &SyncState) -> CmdResult {
     require_unlocked(st)?;
-    lock(db)?.execute("DELETE FROM meta WHERE key IN ('sheet_url', 'sheet_token')", []).map_err(es)?;
+    lock(db)?
+        .execute(
+            "DELETE FROM meta WHERE key IN (
+                'sheet_url', 'sheet_token', 'sheet_form_tab', 'sheet_form_url',
+                'sheet_form_start_row', 'sheet_tabs', 'sheet_has_form_trigger'
+            )",
+            [],
+        )
+        .map_err(es)?;
     status(db, st)
 }
 
@@ -677,7 +912,8 @@ pub fn preview(db: &Mutex<Connection>, st: &SyncState, tab: &str, send: &mut imp
     let reply = check(send(&json!({ "token": token, "action": "preview", "tab": tab, "limit": 50 }))?)?;
     let headers: Vec<String> = reply["headers"].as_array().map(|h| h.iter().map(text).collect()).unwrap_or_default();
     let rows: Vec<Vec<String>> = reply["rows"].as_array().map(|r| r.iter().map(|row| row.as_array().map(|c| c.iter().map(text).collect()).unwrap_or_default()).collect()).unwrap_or_default();
-    Ok(json!({ "headers": headers, "rows": rows }))
+    let resolved_tab = reply["resolvedTab"].as_str().unwrap_or(tab);
+    Ok(json!({ "headers": headers, "rows": rows, "resolvedTab": resolved_tab }))
 }
 
 pub fn sync_with(db: &Mutex<Connection>, st: &SyncState, send: &mut impl FnMut(&Value) -> Reply) -> CmdResult {
@@ -780,8 +1016,38 @@ pub fn sheet_reset_pin(db: Db, st: State<SyncState>, token: String, new_pin: Str
 }
 
 #[tauri::command]
-pub async fn sheet_connect(db: Db<'_>, st: State<'_, SyncState>, url: String, token: String) -> CmdResult {
-    connect(&db, &st, &url, &token, &mut http(url.trim()))
+pub async fn sheet_connect(
+    db: Db<'_>,
+    st: State<'_, SyncState>,
+    url: String,
+    token: String,
+    start_row: Option<i64>,
+) -> CmdResult {
+    connect(&db, &st, &url, &token, start_row, &mut http(url.trim()))
+}
+
+#[tauri::command]
+pub async fn sheet_configure(
+    db: Db<'_>,
+    st: State<'_, SyncState>,
+    start_row: Option<i64>,
+    form_tab: Option<String>,
+) -> CmdResult {
+    let url = saved(&db)?.map(|c| c.0).unwrap_or_default();
+    configure(&db, &st, start_row, form_tab, &mut http(&url))
+}
+
+#[tauri::command]
+pub async fn sheet_setup_form(
+    db: Db<'_>,
+    st: State<'_, SyncState>,
+    create_form: bool,
+    form_start_row: Option<i64>,
+    form_title: Option<String>,
+    force_new: Option<bool>,
+) -> CmdResult {
+    let url = saved(&db)?.map(|c| c.0).unwrap_or_default();
+    setup_form(&db, &st, create_form, form_start_row, form_title, force_new, &mut http(&url))
 }
 
 #[tauri::command]
@@ -831,11 +1097,39 @@ mod tests {
         serial: u32,
         // Another device's write that lands between our pull and our push.
         race: Option<(String, String, Value)>,
+        form_tab: Option<String>,
+        form_url: Option<String>,
+        form_start_row: Option<i64>,
+        has_form_trigger: Option<bool>,
+        tabs: Vec<String>,
+        preview_resolved_tab: Option<String>,
+        legacy_no_configure: bool,
     }
 
     const REMOTE_LATER: &str = "2099-01-01T00:00:00.000Z";
 
     impl Fake {
+        fn ping_payload(&self) -> Value {
+            let mut out = json!({
+                "ok": true,
+                "serverTime": "2026-11-29T00:00:00.000Z",
+                "tabs": self.tabs,
+            });
+            if let Some(t) = &self.form_tab {
+                out["formTab"] = json!(t);
+            }
+            if let Some(u) = &self.form_url {
+                out["formUrl"] = json!(u);
+            }
+            if let Some(r) = self.form_start_row {
+                out["formStartRow"] = json!(r);
+            }
+            if let Some(b) = self.has_form_trigger {
+                out["hasFormTrigger"] = json!(b);
+            }
+            out
+        }
+
         fn handle(&mut self, req: &Value) -> Reply {
             self.log.push(req.clone());
             if self.offline && (self.only_action.is_empty() || req["action"] == self.only_action) {
@@ -845,8 +1139,40 @@ mod tests {
                 return Ok(json!({ "ok": false }));
             }
             match req["action"].as_str().unwrap() {
-                "ping" => Ok(json!({ "ok": true, "serverTime": "2026-11-29T00:00:00.000Z", "tabs": [] })),
-                "preview" => Ok(json!({ "ok": true, "headers": ["a", "b"], "rows": [["1", null], [2, true]] })),
+                "ping" => Ok(self.ping_payload()),
+                "configure" => {
+                    if self.legacy_no_configure {
+                        return Ok(json!({ "ok": false, "error": "unknown action" }));
+                    }
+                    if let Some(r) = req["formStartRow"].as_i64() {
+                        self.form_start_row = Some(r);
+                    }
+                    if let Some(t) = req["formTab"].as_str() {
+                        self.form_tab = if t.is_empty() { None } else { Some(t.to_string()) };
+                    }
+                    Ok(self.ping_payload())
+                }
+                "setup" => {
+                    if req["createForm"] == true {
+                        self.form_tab = Some("Form Responses 1".into());
+                        self.form_url = Some("https://docs.google.com/forms/d/e/NEWFORM/viewform".into());
+                    }
+                    self.has_form_trigger = Some(true);
+                    if let Some(r) = req["formStartRow"].as_i64() {
+                        self.form_start_row = Some(r);
+                    }
+                    if !self.tabs.contains(&"Students".to_string()) {
+                        self.tabs.push("Students".into());
+                    }
+                    Ok(self.ping_payload())
+                }
+                "preview" => {
+                    let mut out = json!({ "ok": true, "headers": ["a", "b"], "rows": [["1", null], [2, true]] });
+                    if let Some(rt) = &self.preview_resolved_tab {
+                        out["resolvedTab"] = json!(rt);
+                    }
+                    Ok(out)
+                }
                 "push" => {
                     if let Some((tab, id, row)) = self.race.take() {
                         self.rows.entry(tab).or_default().insert(id, row);
@@ -1207,16 +1533,16 @@ mod tests {
         let a = "https://script.google.com/macros/s/AAA/exec";
         let b = "https://script.google.com/macros/s/BBB/exec";
         set_pin(&db, &st, "1234").unwrap();
-        connect(&db, &st, a, "tok", &mut |r| fake.handle(r)).unwrap();
+        connect(&db, &st, a, "tok", None, &mut |r| fake.handle(r)).unwrap();
         let queued_after_first = pending(&db);
         assert!(queued_after_first > 15, "seeded products and settings are included: {queued_after_first}");
 
         run(&db, &mut fake).unwrap();
         assert_eq!(pending(&db), 0);
-        connect(&db, &st, a, "tok", &mut |r| fake.handle(r)).unwrap();
+        connect(&db, &st, a, "tok", None, &mut |r| fake.handle(r)).unwrap();
         assert_eq!(pending(&db), 0, "same link keeps its state");
 
-        connect(&db, &st, b, "tok", &mut |r| fake.handle(r)).unwrap();
+        connect(&db, &st, b, "tok", None, &mut |r| fake.handle(r)).unwrap();
         assert_eq!(pending(&db), queued_after_first);
         let c = db.lock().unwrap();
         assert!(db::get_base(&c, "students", &sid).unwrap().is_none());
@@ -1228,20 +1554,20 @@ mod tests {
         let (db, st) = setup();
         let mut fake = Fake::default();
         let good = "https://script.google.com/macros/s/AAA/exec";
-        assert_eq!(connect(&db, &st, good, "tok", &mut |r| fake.handle(r)).unwrap_err(), "Enter the PIN first");
+        assert_eq!(connect(&db, &st, good, "tok", None, &mut |r| fake.handle(r)).unwrap_err(), "Enter the PIN first");
         set_pin(&db, &st, "1234").unwrap();
-        let err = connect(&db, &st, "https://example.com/exec", "tok", &mut |r| fake.handle(r)).unwrap_err();
+        let err = connect(&db, &st, "https://example.com/exec", "tok", None, &mut |r| fake.handle(r)).unwrap_err();
         assert!(err.starts_with("Link is not an Apps Script web app"));
-        assert_eq!(connect(&db, &st, good, "bad", &mut |r| fake.handle(r)).unwrap_err(), "Wrong token");
+        assert_eq!(connect(&db, &st, good, "bad", None, &mut |r| fake.handle(r)).unwrap_err(), "Wrong token");
         assert!(fake.log.len() == 1, "bad link never reaches the network");
-        let err = connect(&db, &st, good, "tok", &mut |_| Err(NOT_JSON.to_string())).unwrap_err();
+        let err = connect(&db, &st, good, "tok", None, &mut |_| Err(NOT_JSON.to_string())).unwrap_err();
         assert!(err.starts_with("Link is not an Apps Script web app"));
         assert!(!status(&db, &st).unwrap()["configured"].as_bool().unwrap(), "nothing saved on failure");
 
-        let s = connect(&db, &st, good, "tok", &mut |r| fake.handle(r)).unwrap();
+        let s = connect(&db, &st, good, "tok", None, &mut |r| fake.handle(r)).unwrap();
         assert_eq!((&s["configured"], &s["url"]), (&json!(true), &json!(good)));
         assert!(!serde_json::to_string(&s).unwrap().contains("tok\""), "token never returned");
-        assert_eq!(preview(&db, &st, "Students", &mut |r| fake.handle(r)).unwrap(), json!({ "headers": ["a", "b"], "rows": [["1", ""], ["2", "true"]] }));
+        assert_eq!(preview(&db, &st, "Students", &mut |r| fake.handle(r)).unwrap(), json!({ "headers": ["a", "b"], "rows": [["1", ""], ["2", "true"]], "resolvedTab": "Students" }));
         let s = sync_with(&db, &st, &mut |r| fake.handle(r)).unwrap();
         assert!(s["lastSyncAt"].is_string() && s["pendingCount"] == 0);
         let s = disconnect(&db, &st).unwrap();
@@ -1299,5 +1625,141 @@ mod tests {
         assert_eq!(hits.as_array().unwrap().len(), 1);
         assert_eq!(hits[0]["name"], "Maria Clara Santos");
         assert_eq!(find_students(&db, "mria", 10).unwrap().as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn placeholder_cards_and_blank_form_rows_are_filtered() {
+        let (db, _) = setup();
+        let existing = put(&db, "students", json!({
+            "name": "Existing User", "phone": "09171111111", "email": "exist@example.com",
+            "isMember": 0, "createdAt": "2026-11-29T00:00:00.000Z"
+        }));
+        let mut fake = Fake {
+            forms: vec![
+                json!({
+                    "_row": 2, "TIMESTAMP": "2026-11-29T01:00:00Z", "NAME": "Stranger One",
+                    "Email": "s1@example.com", "Mobile Number": "09180000001",
+                    "School / University / Company": "PUP", "Suggestions / Improvements": "More seats",
+                    "Member Card No.": "N/A", "of Hour": "3", "out": "17:00"
+                }),
+                json!({
+                    "_row": 3, "TIMESTAMP": "2026-11-29T02:00:00Z", "NAME": "Stranger Two",
+                    "Email": "s2@example.com", "Mobile Number": "09180000002",
+                    "School / University / Company": "UST", "Suggestions / Improvements": "",
+                    "Member Card No.": "na", "of Hour": "", "out": ""
+                }),
+                json!({
+                    "_row": 4, "TIMESTAMP": "2026-11-29T03:00:00Z", "NAME": "Existing User",
+                    "Email": "exist@example.com", "Mobile Number": "09171111111",
+                    "School / University / Company": "FEU", "Suggestions / Improvements": "Great",
+                    "Member Card No.": "none", "of Hour": "", "out": ""
+                }),
+                json!({
+                    "_row": 5, "TIMESTAMP": "2026-11-29T04:00:00Z", "NAME": "",
+                    "Email": "", "Mobile Number": "", "School / University / Company": "",
+                    "Suggestions / Improvements": "", "Member Card No.": "", "of Hour": "5", "out": "18:00"
+                }),
+            ],
+            ..Default::default()
+        };
+        run(&db, &mut fake).unwrap();
+        let err = db::get_meta(&db.lock().unwrap(), "last_error").unwrap().unwrap_or_default();
+        assert!(err.is_empty(), "staff tracking columns should not warn: {err}");
+
+        let list = db::list(&db.lock().unwrap(), "students").unwrap();
+        assert_eq!(list.len(), 3, "blank row skipped and strangers not merged");
+        let s1 = list.iter().find(|s| s["name"] == "Stranger One").unwrap();
+        let s2 = list.iter().find(|s| s["name"] == "Stranger Two").unwrap();
+        assert!(s1["memberCardNo"].is_null() && s1["isMember"] == 0);
+        assert!(s2["memberCardNo"].is_null() && s2["isMember"] == 0);
+        assert_eq!((&s1["school"], &s1["suggestions"]), (&json!("PUP"), &json!("More seats")));
+
+        let linked = local(&db, "students", existing["id"].as_str().unwrap());
+        assert!(linked["memberCardNo"].is_null() && linked["isMember"] == 0);
+        assert_eq!(linked["school"], "FEU");
+    }
+
+    #[test]
+    fn start_row_connect_and_configure_skip_older_rows() {
+        let (db, st) = setup();
+        let url = "https://script.google.com/macros/s/AAA/exec";
+        set_pin(&db, &st, "1234").unwrap();
+
+        // Older script ignores configure ("unknown action"), still sets local start_row=603 and form_row_seen=602.
+        let mut legacy_fake = Fake { legacy_no_configure: true, ..Default::default() };
+        let s = connect(&db, &st, url, "tok", Some(603), &mut |r| legacy_fake.handle(r)).unwrap();
+        assert_eq!((&s["formStartRow"], &s["formRowSeen"]), (&json!(603), &json!(602)));
+
+        // Re-configure on a modern script: changing start_row resets form_row_seen & prunes older duplicates.
+        {
+            let c = db.lock().unwrap();
+            store_duplicate(&c, &Record::new(), 500, &[]).unwrap();
+            store_duplicate(&c, &Record::new(), 605, &[]).unwrap();
+        }
+        let mut fake = Fake {
+            form_tab: Some("Mga Tugon sa Form 1".into()),
+            form_url: Some("https://docs.google.com/forms/d/e/OLD/viewform".into()),
+            tabs: vec!["Students".into(), "Mga Tugon sa Form 1".into()],
+            has_form_trigger: Some(true),
+            preview_resolved_tab: Some("Mga Tugon sa Form 1".into()),
+            ..Default::default()
+        };
+        let s = connect(&db, &st, url, "tok", Some(603), &mut |r| fake.handle(r)).unwrap();
+        assert_eq!(
+            (&s["formTab"], &s["formUrl"], &s["formStartRow"], &s["formRowSeen"], &s["hasFormTrigger"]),
+            (&json!("Mga Tugon sa Form 1"), &json!("https://docs.google.com/forms/d/e/OLD/viewform"), &json!(603), &json!(602), &json!(true))
+        );
+        assert_eq!(preview(&db, &st, "__FORM__", &mut |r| fake.handle(r)).unwrap()["resolvedTab"], "Mga Tugon sa Form 1");
+
+        // Defense-in-depth: even if server sends _row < 603, apply_forms skips 2..=602 and imports 603.
+        fake.forms = vec![
+            json!({ "_row": 2, "NAME": "Old Row 2", "Mobile Number": "09170000002" }),
+            json!({ "_row": 602, "NAME": "Old Row 602", "Mobile Number": "09170000602" }),
+            json!({ "_row": 603, "NAME": "Fresh Row 603", "Mobile Number": "09170000603" }),
+        ];
+        run(&db, &mut fake).unwrap();
+        let pull_req = fake.log.iter().find(|r| r["action"] == "pull").unwrap();
+        assert_eq!(pull_req["sinceRow"], 602);
+        let students = db::list(&db.lock().unwrap(), "students").unwrap();
+        assert_eq!(students.len(), 1);
+        assert_eq!((&students[0]["name"], &students[0]["formRow"]), (&json!("Fresh Row 603"), &json!(603)));
+        assert_eq!(status(&db, &st).unwrap()["formRowSeen"], 603);
+
+        // Changing formTab alone (start_row unchanged at 603) preserves form_row_seen = 603.
+        let s = configure(&db, &st, Some(603), Some("Form Responses 2".into()), &mut |r| fake.handle(r)).unwrap();
+        assert_eq!((&s["formTab"], &s["formRowSeen"]), (&json!("Form Responses 2"), &json!(603)));
+
+        // Increasing start_row to 610 updates form_row_seen=609 and removes possible_duplicates < 610.
+        let s = configure(&db, &st, Some(610), None, &mut |r| fake.handle(r)).unwrap();
+        assert_eq!((&s["formStartRow"], &s["formRowSeen"]), (&json!(610), &json!(609)));
+        let dup_count: i64 = db.lock().unwrap().query_row("SELECT COUNT(*) FROM possible_duplicates", [], |r| r.get(0)).unwrap();
+        assert_eq!(dup_count, 0);
+    }
+
+    #[test]
+    fn setup_form_and_reset_for_new_sheet_metadata() {
+        let (db, st) = setup();
+        let url_a = "https://script.google.com/macros/s/AAA/exec";
+        let url_b = "https://script.google.com/macros/s/BBB/exec";
+        set_pin(&db, &st, "1234").unwrap();
+        let mut fake = Fake::default();
+        connect(&db, &st, url_a, "tok", None, &mut |r| fake.handle(r)).unwrap();
+
+        let s = setup_form(&db, &st, true, Some(25), Some("Study Corner Reg".into()), None, &mut |r| fake.handle(r)).unwrap();
+        assert_eq!(
+            (&s["formTab"], &s["formUrl"], &s["hasFormTrigger"], &s["formStartRow"], &s["formRowSeen"]),
+            (&json!("Form Responses 1"), &json!("https://docs.google.com/forms/d/e/NEWFORM/viewform"), &json!(true), &json!(25), &json!(24))
+        );
+        assert!(s["tabs"].as_array().unwrap().contains(&json!("Students")));
+
+        store_duplicate(&db.lock().unwrap(), &Record::new(), 30, &[]).unwrap();
+        assert_eq!(status(&db, &st).unwrap()["duplicateCount"], 1);
+
+        let mut fake_b = Fake::default();
+        let sb = connect(&db, &st, url_b, "tok", None, &mut |r| fake_b.handle(r)).unwrap();
+        assert_eq!(sb["duplicateCount"], 0, "reset_for_new_sheet clears possible_duplicates");
+        assert!(sb["formTab"].is_null() && sb["formUrl"].is_null() && sb["hasFormTrigger"].is_null());
+        assert_eq!(sb["formStartRow"], 2);
+        assert_eq!(sb["tabs"], json!([]));
     }
 }

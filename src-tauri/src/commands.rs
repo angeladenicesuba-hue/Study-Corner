@@ -91,23 +91,39 @@ fn active_plan(conn: &Connection, student_id: &str, date: &str) -> Result<Option
     Ok(plans.pop())
 }
 
-fn upsert_customer(
-    conn: &Connection,
-    id: Option<&str>,
-    name: &str,
-    card: Option<String>,
-    is_member: bool,
-    phone: Option<String>,
-    now: &str,
-) -> Result<Value> {
-    let name = name.trim();
+const REQUIRE_REGISTERED_MSG: &str =
+    "Select a registered student. New students must register via the Google Form and sync first.";
+
+fn require_student(conn: &Connection, id: Option<&str>) -> Result<Value> {
+    let id = id.map(str::trim).filter(|s| !s.is_empty()).ok_or(REQUIRE_REGISTERED_MSG)?;
+    db::get(conn, "students", id)?.ok_or_else(|| REQUIRE_REGISTERED_MSG.into())
+}
+
+fn upsert_customer(conn: &Connection, input: CustomerInput, now: &str) -> Result<Value> {
+    let name = input.name.trim();
     if name.is_empty() {
         return Err("Customer name is required".into());
     }
-    let fields = json!({
-        "name": name, "memberCardNo": nonempty(card), "isMember": flag(is_member), "phone": nonempty(phone)
+    let card = input.member_card_no.and_then(|c| crate::students::normalize_member_card(&c));
+    let is_member = input.is_member.unwrap_or_else(|| card.is_some());
+    let mut fields = json!({
+        "name": name,
+        "memberCardNo": card,
+        "isMember": flag(is_member),
     });
-    match id.filter(|s| !s.is_empty()) {
+    if let Some(phone) = input.phone {
+        fields["phone"] = json!(nonempty(Some(phone)).map(|p| crate::students::normalize_mobile(&p).unwrap_or(p)));
+    }
+    if let Some(email) = input.email {
+        fields["email"] = json!(nonempty(Some(email)).map(|e| crate::students::normalize_email(&e)));
+    }
+    if let Some(school) = input.school {
+        fields["school"] = json!(nonempty(Some(school)));
+    }
+    if let Some(suggestions) = input.suggestions {
+        fields["suggestions"] = json!(nonempty(Some(suggestions)));
+    }
+    match input.id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(id) if db::get(conn, "students", id)?.is_some() => db::update(conn, "students", id, &fields),
         id => {
             let mut row = fields;
@@ -180,24 +196,22 @@ pub fn op_time_in(conn: &Connection, now: &str, input: TimeInInput) -> Result<Va
         )
         .into());
     }
-    let name = input.customer_name.trim();
+    let student = require_student(conn, input.customer_id.as_deref())?;
+    let customer_id = s(&student, "id");
+    let student_name = s(&student, "name");
+    let name = if student_name.trim().is_empty() {
+        input.customer_name.trim().to_string()
+    } else {
+        student_name
+    };
     if name.is_empty() {
         return Err("Customer name is required".into());
     }
-    let mut is_member = input.is_member.unwrap_or(false);
-    let mut card = nonempty(input.member_card_no);
+    let is_member = i(&student, "isMember") != 0;
+    let card = student["memberCardNo"].as_str().map(String::from);
     let mut plan_sub_id = nonempty(input.plan_sub_id);
-    let customer_id = nonempty(input.customer_id);
-    let student = match &customer_id {
-        Some(id) => db::get(conn, "students", id)?,
-        None => None,
-    };
-    if let (Some(student), Some(id)) = (student, &customer_id) {
-        is_member = i(&student, "isMember") != 0;
-        card = student["memberCardNo"].as_str().map(String::from);
-        if plan_sub_id.is_none() {
-            plan_sub_id = active_plan(conn, id, &manila_date(now))?.map(|p| s(&p, "id"));
-        }
+    if plan_sub_id.is_none() {
+        plan_sub_id = active_plan(conn, &customer_id, &manila_date(now))?.map(|p| s(&p, "id"));
     }
     let visit = db::put(conn, "visits", &json!({
         "customerId": customer_id, "customerName": name, "memberCardNo": card, "isMember": flag(is_member),
@@ -357,23 +371,33 @@ pub fn op_record_sale(conn: &Connection, now: &str, input: RecordSaleInput) -> R
     }
 
     db::atomic(conn, || {
-        let mut customer_id = nonempty(input.new_plan.as_ref().and_then(|p| p.customer_id.clone()));
+        let mut membership_student_id: Option<String> = None;
         if let Some(m) = &input.new_membership {
-            let c = upsert_customer(
-                conn, m.customer_id.as_deref(), &m.customer_name, Some(m.member_card_no.clone()), true,
-                m.phone.clone(), now,
-            )?;
-            customer_id = Some(s(&c, "id"));
+            let student = require_student(conn, m.customer_id.as_deref())?;
+            let sid = s(&student, "id");
+            let card = crate::students::normalize_member_card(&m.member_card_no);
+            let mut patch = json!({
+                "memberCardNo": card,
+                "isMember": flag(true),
+            });
+            if let Some(phone) = nonempty(m.phone.clone()) {
+                patch["phone"] = json!(crate::students::normalize_mobile(&phone).unwrap_or(phone));
+            }
+            db::update(conn, "students", &sid, &patch)?;
+            membership_student_id = Some(sid);
         }
         if let Some(p) = &input.new_plan {
-            let student_id = match customer_id {
-                Some(id) => id,
-                None => s(&upsert_customer(conn, None, &p.customer_name, None, p.is_member, None, now)?, "id"),
-            };
+            let student = require_student(
+                conn,
+                p.customer_id.as_deref().or(membership_student_id.as_deref()),
+            )?;
+            let student_id = s(&student, "id");
+            let customer_name = nonempty(Some(p.customer_name.clone())).unwrap_or_else(|| s(&student, "name"));
+            let is_member = p.is_member || i(&student, "isMember") != 0;
             db::put(conn, "plan_subs", &json!({
-                "customerId": student_id, "customerName": p.customer_name, "planType": p.plan_type,
+                "customerId": student_id, "customerName": customer_name, "planType": p.plan_type,
                 "startDate": p.start_date, "endDate": billing::compute_plan_end_date(&p.start_date, p.days)?,
-                "price": p.price, "isMember": flag(p.is_member), "active": 1,
+                "price": p.price, "isMember": flag(is_member), "active": 1,
             }))?;
         }
         if let Some(id) = &input.visit_id {
@@ -654,7 +678,7 @@ pub fn op_remove_product(conn: &Connection, id: &str) -> Result<Value> {
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomerInput {
     pub id: Option<String>,
@@ -662,13 +686,16 @@ pub struct CustomerInput {
     pub member_card_no: Option<String>,
     pub is_member: Option<bool>,
     pub phone: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub school: Option<String>,
+    #[serde(default)]
+    pub suggestions: Option<String>,
 }
 
 pub fn op_save_customer(conn: &Connection, now: &str, input: CustomerInput) -> Result<Value> {
-    upsert_customer(
-        conn, input.id.as_deref(), &input.name, input.member_card_no, input.is_member.unwrap_or(false),
-        input.phone, now,
-    )
+    upsert_customer(conn, input, now)
 }
 
 pub fn op_save_settings(conn: &Connection, patch: &Value) -> Result<Value> {
@@ -822,9 +849,13 @@ mod tests {
         s(v, "id")
     }
 
-    fn time_in_input(name: &str) -> TimeInInput {
+    fn seed_student(c: &Connection, name: &str) -> Value {
+        db::put(c, "students", &json!({ "name": name, "isMember": 0, "createdAt": DAY })).unwrap()
+    }
+
+    fn time_in_input(customer_id: Option<String>, name: &str) -> TimeInInput {
         TimeInInput {
-            customer_id: None, customer_name: name.into(), member_card_no: None, is_member: Some(false),
+            customer_id, customer_name: name.into(), member_card_no: None, is_member: Some(false),
             plan_sub_id: None, notes: None, allow_outside_hours: None,
         }
     }
@@ -854,7 +885,8 @@ mod tests {
     #[test]
     fn visit_to_sale_to_ledger() {
         let c = conn();
-        let vid = id(&op_time_in(&c, DAY, time_in_input("Ben")).unwrap());
+        let ben = seed_student(&c, "Ben");
+        let vid = id(&op_time_in(&c, DAY, time_in_input(Some(id(&ben)), "Ben")).unwrap());
         let products = db::list(&c, "products").unwrap();
         let latte = products.iter().find(|p| p["name"] == "Iced Latte").unwrap();
         let v = op_add_food(&c, &vid, &id(latte), 2).unwrap();
@@ -890,11 +922,12 @@ mod tests {
     #[test]
     fn underpayment_and_outside_hours_are_rejected() {
         let c = conn();
+        let late = seed_student(&c, "Late");
         let err = op_record_sale(&c, DAY, sale_input(None, vec![line("food", 100)], 0, vec![("cash", 50)])).unwrap_err();
         assert!(err.to_string().contains("less than sale total"));
-        let err = op_time_in(&c, "2026-11-10T20:00:00.000Z", time_in_input("Late")).unwrap_err();
+        let err = op_time_in(&c, "2026-11-10T20:00:00.000Z", time_in_input(Some(id(&late)), "Late")).unwrap_err();
         assert!(err.to_string().contains("operating hours"));
-        let mut ok = time_in_input("Late");
+        let mut ok = time_in_input(Some(id(&late)), "Late");
         ok.allow_outside_hours = Some(true);
         op_time_in(&c, "2026-11-10T20:00:00.000Z", ok).unwrap();
     }
@@ -902,9 +935,10 @@ mod tests {
     #[test]
     fn plan_purchase_zeroes_time_charge() {
         let c = conn();
+        let cara_row = seed_student(&c, "Cara");
         let mut input = sale_input(None, vec![line("plan", 1000)], 0, vec![("cash", 1000)]);
         input.new_plan = Some(NewPlan {
-            customer_id: None, customer_name: "Cara".into(), is_member: false, plan_type: "weekly".into(),
+            customer_id: Some(id(&cara_row)), customer_name: "Cara".into(), is_member: false, plan_type: "weekly".into(),
             start_date: "2026-11-10".into(), days: 7, price: 1000,
         });
         op_record_sale(&c, DAY, input).unwrap();
@@ -913,8 +947,7 @@ mod tests {
         assert_eq!(cara["name"], "Cara");
         assert_eq!(boot["planSubs"][0]["endDate"], "2026-11-16");
 
-        let mut inp = time_in_input("Cara");
-        inp.customer_id = Some(id(&cara));
+        let inp = time_in_input(Some(id(&cara)), "Cara");
         let visit = op_time_in(&c, DAY, inp).unwrap();
         assert!(visit["planSubId"].is_string());
         let preview = op_preview_checkout(&c, "2026-11-10T05:00:00.000Z", &id(&visit)).unwrap();
@@ -990,20 +1023,66 @@ mod tests {
         let c = conn();
         let cust = op_save_customer(&c, DAY, CustomerInput {
             id: None, name: " Dee ".into(), member_card_no: Some("".into()), is_member: Some(true), phone: None,
+            ..Default::default()
         })
         .unwrap();
         assert_eq!(cust["name"], "Dee");
         assert!(cust["memberCardNo"].is_null());
         let upd = op_save_customer(&c, DAY, CustomerInput {
             id: Some(id(&cust)), name: "Dee".into(), member_card_no: Some("M-1".into()), is_member: Some(true), phone: None,
+            email: Some("  DEE@Example.com ".into()), school: Some(" PUP ".into()), suggestions: Some(" More outlets ".into()),
         })
         .unwrap();
         assert_eq!(id(&upd), id(&cust));
         assert_eq!(upd["memberCardNo"], "M-1");
+        assert_eq!(upd["email"], "dee@example.com");
+        assert_eq!(upd["school"], "PUP");
+        assert_eq!(upd["suggestions"], "More outlets");
+
+        let deserialized: CustomerInput = serde_json::from_value(json!({ "name": "Legacy Caller" })).unwrap();
+        assert_eq!(deserialized.name, "Legacy Caller");
+        assert!(deserialized.email.is_none());
+
         let p = op_save_product(&c, ProductInput { id: None, name: "Tea".into(), category: "other".into(), price: 50, active: None, image_url: None }).unwrap();
         assert_eq!(p["active"], 1);
         let status = op_sync_status(&c).unwrap();
         assert_eq!(status["sheetConfigured"], false);
         assert!(status["pendingCount"].as_i64().unwrap() > 0);
+    }
+
+    #[test]
+    fn unregistered_time_in_plan_and_membership_are_rejected() {
+        let c = conn();
+        let err = op_time_in(&c, DAY, time_in_input(None, "Walkin")).unwrap_err();
+        assert_eq!(err.to_string(), REQUIRE_REGISTERED_MSG);
+        let err = op_time_in(&c, DAY, time_in_input(Some("missing-id".into()), "Walkin")).unwrap_err();
+        assert_eq!(err.to_string(), REQUIRE_REGISTERED_MSG);
+
+        let mut plan_sale = sale_input(None, vec![line("plan", 1000)], 0, vec![("cash", 1000)]);
+        plan_sale.new_plan = Some(NewPlan {
+            customer_id: None, customer_name: "Walkin".into(), is_member: false, plan_type: "weekly".into(),
+            start_date: "2026-11-10".into(), days: 7, price: 1000,
+        });
+        assert_eq!(op_record_sale(&c, DAY, plan_sale).unwrap_err().to_string(), REQUIRE_REGISTERED_MSG);
+
+        let mut mem_sale = sale_input(None, vec![line("membership", 100)], 0, vec![("cash", 100)]);
+        mem_sale.new_membership = Some(NewMembership {
+            customer_id: Some("unknown".into()), customer_name: "Walkin".into(), member_card_no: "SC-0009".into(), phone: None,
+        });
+        assert_eq!(op_record_sale(&c, DAY, mem_sale).unwrap_err().to_string(), REQUIRE_REGISTERED_MSG);
+
+        // Existing registered student keeps phone/email/school when upgraded to member without re-entering phone.
+        let reg = db::put(&c, "students", &json!({
+            "name": "Ana Reyes", "phone": "09171234567", "email": "ana@example.com", "school": "FEU",
+            "isMember": 0, "createdAt": DAY
+        })).unwrap();
+        let mut upgrade = sale_input(None, vec![line("membership", 100)], 0, vec![("cash", 100)]);
+        upgrade.new_membership = Some(NewMembership {
+            customer_id: Some(id(&reg)), customer_name: "Ana Reyes".into(), member_card_no: "SC-0099".into(), phone: None,
+        });
+        op_record_sale(&c, DAY, upgrade).unwrap();
+        let updated = db::get(&c, "students", &id(&reg)).unwrap().unwrap();
+        assert_eq!((&updated["isMember"], &updated["memberCardNo"], &updated["phone"], &updated["email"], &updated["school"]),
+                   (&json!(1), &json!("SC-0099"), &json!("09171234567"), &json!("ana@example.com"), &json!("FEU")));
     }
 }

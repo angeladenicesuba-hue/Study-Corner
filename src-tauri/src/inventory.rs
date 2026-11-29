@@ -345,8 +345,9 @@ mod tests {
     fn custom_item_on_a_tab_is_an_other_line_and_touches_no_stock() {
         use crate::commands::{op_add_custom_item, op_preview_checkout, op_time_in, TimeInInput};
         let c = db::open_in_memory().unwrap();
+        let student = db::put(&c, "students", &serde_json::json!({ "name": "Maria", "isMember": 0, "createdAt": NOW })).unwrap();
         let visit = op_time_in(&c, NOW, TimeInInput {
-            customer_id: None, customer_name: "Maria".into(), member_card_no: None, is_member: None,
+            customer_id: Some(s(&student, "id")), customer_name: "Maria".into(), member_card_no: None, is_member: None,
             plan_sub_id: None, notes: None, allow_outside_hours: Some(true),
         }).unwrap();
         let vid = s(&visit, "id");

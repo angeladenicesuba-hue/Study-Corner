@@ -69,6 +69,8 @@ pub fn run() {
       sync::sheet_lock,
       sync::sheet_reset_pin,
       sync::sheet_connect,
+      sync::sheet_configure,
+      sync::sheet_setup_form,
       sync::sheet_disconnect,
       sync::sync_now,
       sync::sheet_preview,

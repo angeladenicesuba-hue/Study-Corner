@@ -31,6 +31,9 @@ function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   if (s === 'plans') {
     return { section: 'study', subTab: 'plans' };
   }
+  if (s === 'registrations') {
+    return { section: 'study', subTab: 'registrations' };
+  }
   if (s === 'time_in' || s === 'whos_in') {
     return { section: 'study', subTab: 'whos_in' };
   }
@@ -371,6 +374,11 @@ export const App: React.FC = () => {
             staffName={staffName}
             onRefresh={loadBootstrap}
             duplicateCount={sheet?.duplicateCount ?? 0}
+            sheet={sheet}
+            onOpenSheetSettings={() => {
+              setSettingsTab('sheet');
+              setSection('settings');
+            }}
             onSaleCompleted={(sale) => {
               setLastSale(sale);
               loadBootstrap();
