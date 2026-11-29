@@ -13,9 +13,11 @@ import {
   HelpCircle,
   RefreshCw,
   Download,
+  Sheet,
 } from 'lucide-react';
 import { AppSettings, Product } from '@shared/types';
-import { api } from '../api';
+import { api, SheetStatus } from '../api';
+import { SheetView } from './SheetView';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
 import {
   loadUiPreferences,
@@ -32,6 +34,8 @@ interface SettingsViewProps {
   onRefresh: () => void;
   onOpenDeviceStudio?: () => void;
   onOpenTutorial?: () => void;
+  initialTab?: 'sheet';
+  onSheetStatus?: (s: SheetStatus) => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -47,8 +51,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRefresh,
   onOpenDeviceStudio,
   onOpenTutorial,
+  initialTab,
+  onSheetStatus,
 }) => {
-  const [tab, setTab] = useState<'menu_rates' | 'payments_display' | 'sync'>('menu_rates');
+  const [tab, setTab] = useState<'menu_rates' | 'payments_display' | 'sync' | 'sheet'>(initialTab ?? 'menu_rates');
   const [uiPrefs, setUiPrefs] = useState<UiPreferences>(() => loadUiPreferences());
   const [formSettings, setFormSettings] = useState<AppSettings>(settings);
   const [newProdName, setNewProdName] = useState('');
@@ -172,6 +178,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              setTab('sheet');
+              setBanner('');
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+              tab === 'sheet' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Sheet className="h-3.5 w-3.5" />
+            <span>Sheet</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setTab('sync');
               setBanner('');
             }}
@@ -191,6 +211,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <span>{banner}</span>
         </div>
       )}
+
+      {tab === 'sheet' && <SheetView onStatus={onSheetStatus} />}
 
       {/* Tab: QR & Display */}
       {tab === 'payments_display' && (
