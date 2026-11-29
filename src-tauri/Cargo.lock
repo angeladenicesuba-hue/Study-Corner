@@ -2886,6 +2886,7 @@ name = "study-corner-pos"
 version = "1.0.0"
 dependencies = [
  "chrono",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "tauri",
