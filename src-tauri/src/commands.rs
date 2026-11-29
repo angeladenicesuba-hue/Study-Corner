@@ -9,12 +9,12 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::State;
 
-type Db<'a> = State<'a, Mutex<Connection>>;
-type CmdResult = std::result::Result<Value, String>;
+pub(crate) type Db<'a> = State<'a, Mutex<Connection>>;
+pub(crate) type CmdResult = std::result::Result<Value, String>;
 
 const MAX_QR_BYTES: usize = 2 * 1024 * 1024;
 
-fn with(db: &Db, f: impl FnOnce(&Connection) -> Result<Value>) -> CmdResult {
+pub(crate) fn with(db: &Db, f: impl FnOnce(&Connection) -> Result<Value>) -> CmdResult {
     let conn = db.lock().map_err(|_| "Database is busy".to_string())?;
     let before = conn.total_changes();
     let result = f(&conn).map_err(|e| e.to_string());
@@ -39,15 +39,15 @@ fn flag(b: bool) -> i64 {
     b as i64
 }
 
-fn nonempty(s: Option<String>) -> Option<String> {
+pub(crate) fn nonempty(s: Option<String>) -> Option<String> {
     s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn i(v: &Value, key: &str) -> i64 {
+pub(crate) fn i(v: &Value, key: &str) -> i64 {
     v[key].as_i64().unwrap_or(0)
 }
 
-fn s(v: &Value, key: &str) -> String {
+pub(crate) fn s(v: &Value, key: &str) -> String {
     match &v[key] {
         Value::Null => String::new(),
         Value::String(x) => x.clone(),
@@ -478,7 +478,7 @@ pub fn op_get_ledger(conn: &Connection, now: &str, period: Option<String>) -> Re
     let period = nonempty(period).unwrap_or_else(|| manila_date(now));
     let sales = rev(paid_sales_in(conn, &period)?);
     let expenses = rev(expenses_in(conn, &period)?);
-    let mut by_category: HashMap<&str, i64> = HashMap::from([("time", 0), ("plan", 0), ("membership", 0), ("food", 0)]);
+    let mut by_category: HashMap<&str, i64> = HashMap::from([("time", 0), ("plan", 0), ("membership", 0), ("food", 0), ("room", 0)]);
     let mut by_payment: HashMap<&str, i64> = HashMap::from([("cash", 0), ("card", 0), ("qrph", 0)]);
     for sale in &sales {
         for l in sale["lines"].as_array().into_iter().flatten() {

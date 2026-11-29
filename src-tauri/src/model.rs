@@ -1,3 +1,4 @@
+use crate::room::RoomRates;
 use serde::{Deserialize, Serialize};
 
 /// Sync columns carried by every record, flattened into its JSON.
@@ -45,6 +46,8 @@ pub struct AppSettings {
     pub backup_folder: String,
     pub tiers: Vec<RateTier>,
     pub plans: Vec<PlanRate>,
+    #[serde(default)]
+    pub room_rates: RoomRates,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

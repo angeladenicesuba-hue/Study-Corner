@@ -4,6 +4,7 @@ pub mod db;
 pub mod import;
 pub mod merge;
 pub mod model;
+pub mod room;
 pub mod search;
 pub mod students;
 pub mod sync;
@@ -42,6 +43,17 @@ pub fn run() {
       commands::sync_status,
       commands::import_status,
       commands::import_local_storage,
+      room::list_room_bookings,
+      room::quote_room_booking,
+      room::create_room_booking,
+      room::update_room_booking,
+      room::pay_room_downpayment,
+      room::start_room_booking,
+      room::extend_room_booking,
+      room::add_room_charge,
+      room::remove_room_charge,
+      room::checkout_room_booking,
+      room::cancel_room_booking,
       sync::sheet_status,
       sync::sheet_set_pin,
       sync::sheet_unlock,

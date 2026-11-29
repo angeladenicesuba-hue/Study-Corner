@@ -18,6 +18,7 @@ import {
 import { AppSettings, Product } from '@shared/types';
 import { api, SheetStatus } from '../api';
 import { SheetView } from './SheetView';
+import { RoomRatesCard } from './RoomView';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
 import {
   loadUiPreferences,
@@ -85,7 +86,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSaveRates = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated = await api.saveSettings(formSettings);
+    const updated = await api.saveSettings({ ...formSettings, roomRates: settings.roomRates });
     setFormSettings(updated);
     setBanner('Rates and membership pricing saved.');
     onRefresh();
@@ -522,6 +523,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </form>
       )}
+
+      {tab === 'menu_rates' && <RoomRatesCard key={JSON.stringify(settings.roomRates)} settings={settings} onSaved={onRefresh} />}
 
       {/* Tab 3: QR Ph Image Uploader */}
       {tab === 'payments_display' && (

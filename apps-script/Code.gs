@@ -26,6 +26,8 @@ var TABS = {
   SaleLines: spec_('saleId:s64,type:s40,item:s200,qty:n,unitPrice:n,amount:n'),
   Payments: spec_('saleId:s64,method:s40,amount:n,tendered:n,refNo:s100'),
   Expenses: spec_('createdAt:s40,category:s100,amount:n,method:s40,note:s2000,staffName:s200'),
+  RoomBookings: spec_('customerName:s200,contact:s100,pax:n,startAt:s40,endAt:s40,status:s40,total:n,downpayment:n,paid:n,notes:s2000,createdAt:s40,extensionHours:n'),
+  RoomCharges: spec_('bookingId:s64,label:s200,amount:n'),
   Shifts: spec_('openedAt:s40,closedAt:s40,openedBy:s200,closedBy:s200,openingCash:n,countedCash:n,expectedCash:n,notes:s2000'),
   Products: spec_('name:s200,category:s100,price:n,active:b'),
   Settings: spec_('key:s100,value:s20000')

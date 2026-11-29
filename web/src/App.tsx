@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Users,
+  DoorOpen,
   Utensils,
   BookOpen,
   Settings,
@@ -17,11 +18,12 @@ import { AppVersionInfo, checkForAppUpdate } from './updater';
 import { StudySubTab, StudyView } from './views/StudyView';
 import { FoodPosView } from './views/FoodPosView';
 import { LedgerView } from './views/LedgerView';
+import { RoomView } from './views/RoomView';
 import { SettingsView } from './views/SettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { TutorialModal, hasSeenTutorial } from './components/TutorialModal';
 
-type SectionId = 'study' | 'food' | 'ledger' | 'settings';
+type SectionId = 'study' | 'food' | 'room' | 'ledger' | 'settings';
 
 function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   const params = new URLSearchParams(window.location.search);
@@ -32,7 +34,7 @@ function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   if (s === 'time_in' || s === 'whos_in') {
     return { section: 'study', subTab: 'whos_in' };
   }
-  if (s === 'food' || s === 'ledger' || s === 'settings' || s === 'study') {
+  if (s === 'food' || s === 'room' || s === 'ledger' || s === 'settings' || s === 'study') {
     return { section: s, subTab: 'whos_in' };
   }
   return { section: 'study', subTab: 'whos_in' };
@@ -97,7 +99,7 @@ export const App: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {(['study', 'food', 'ledger', 'settings'] as SectionId[]).map((sec) => (
+            {(['study', 'food', 'room', 'ledger', 'settings'] as SectionId[]).map((sec) => (
               <button
                 key={sec}
                 onClick={() => setSection(sec)}
@@ -161,6 +163,11 @@ export const App: React.FC = () => {
       id: 'food',
       label: 'Food POS',
       icon: <Utensils className="h-4 w-4" />,
+    },
+    {
+      id: 'room',
+      label: 'Room',
+      icon: <DoorOpen className="h-4 w-4" />,
     },
     {
       id: 'ledger',
@@ -379,6 +386,17 @@ export const App: React.FC = () => {
           />
         )}
 
+        {section === 'room' && (
+          <RoomView
+            settings={data.settings}
+            staffName={staffName}
+            onSaleCompleted={(sale) => {
+              setLastSale(sale);
+              loadBootstrap();
+            }}
+          />
+        )}
+
         {section === 'ledger' && <LedgerView staffName={staffName} />}
 
         {section === 'settings' && (
@@ -400,7 +418,7 @@ export const App: React.FC = () => {
         className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] lg:hidden"
         aria-label="Mobile Navigation"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-2">
           {navItems.map((item) => {
             const active = section === item.id;
             return (
