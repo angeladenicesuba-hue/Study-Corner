@@ -1,8 +1,9 @@
-import React from 'react';
-import { Users, CreditCard } from 'lucide-react';
+import React, { useState } from 'react';
+import { Users, CreditCard, AlertTriangle } from 'lucide-react';
 import { AppSettings, Customer, PlanSub, Product, SaleRecord, Visit } from '@shared/types';
 import { WhosInView } from './WhosInView';
 import { PlansView } from './PlansView';
+import { DuplicatesView } from './DuplicatesView';
 
 export type StudySubTab = 'whos_in' | 'plans';
 
@@ -17,6 +18,7 @@ interface StudyViewProps {
   staffName: string;
   onRefresh: () => void;
   onSaleCompleted: (sale: SaleRecord) => void;
+  duplicateCount?: number;
 }
 
 export const StudyView: React.FC<StudyViewProps> = ({
@@ -30,7 +32,9 @@ export const StudyView: React.FC<StudyViewProps> = ({
   staffName,
   onRefresh,
   onSaleCompleted,
+  duplicateCount = 0,
 }) => {
+  const [showDupes, setShowDupes] = useState(false);
   const tabs: Array<{
     id: StudySubTab;
     label: string;
@@ -50,8 +54,24 @@ export const StudyView: React.FC<StudyViewProps> = ({
     },
   ];
 
+  if (showDupes) {
+    return <DuplicatesView onBack={() => setShowDupes(false)} onChanged={onRefresh} />;
+  }
+
   return (
     <div className="space-y-5">
+      {duplicateCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowDupes(true)}
+          className="mx-auto flex min-h-11 w-full max-w-lg items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-sm font-bold text-amber-950 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            {duplicateCount} possible duplicate{duplicateCount === 1 ? '' : 's'} to review
+          </span>
+        </button>
+      )}
       {/* Centered 2-Tab Sub-Navigation Bar */}
       <div className="flex justify-center">
         <div

@@ -40,6 +40,44 @@ export interface SyncStatus {
   sheetConfigured: boolean;
 }
 
+export interface SheetStatus {
+  configured: boolean;
+  url: string | null;
+  hasPin: boolean;
+  unlocked: boolean;
+  lastSyncAt: string | null;
+  lastError: string | null;
+  pendingCount: number;
+  duplicateCount: number;
+  stale: boolean;
+}
+
+export interface SheetPreview {
+  headers: string[];
+  rows: string[][];
+}
+
+export interface StudentHit extends Customer {
+  studentNo?: string | null;
+  email?: string | null;
+  school?: string | null;
+}
+
+export interface DuplicateItem {
+  id: string;
+  source: 'form' | 'device';
+  fields: {
+    fullName: string;
+    mobile: string;
+    email: string;
+    school: string;
+    memberCardNo: string;
+  };
+  candidates: StudentHit[];
+}
+
+export type DuplicateAction = 'link' | 'new' | 'dismiss';
+
 export interface CheckoutPreview {
   visit: Visit;
   timeOutIso: string;
@@ -152,6 +190,22 @@ export const api = {
     call<{ filename: string; content: string }>('export_csv', { kind, period }),
 
   syncStatus: () => call<SyncStatus>('sync_status'),
+
+  sheetStatus: () => call<SheetStatus>('sheet_status'),
+  sheetSetPin: (pin: string) => call<SheetStatus>('sheet_set_pin', { pin }),
+  sheetUnlock: (pin: string) => call<SheetStatus>('sheet_unlock', { pin }),
+  sheetLock: () => call<SheetStatus>('sheet_lock'),
+  sheetResetPin: (token: string, newPin: string) =>
+    call<SheetStatus>('sheet_reset_pin', { token, newPin }),
+  sheetConnect: (url: string, token: string) => call<SheetStatus>('sheet_connect', { url, token }),
+  sheetDisconnect: () => call<SheetStatus>('sheet_disconnect'),
+  syncNow: () => call<SheetStatus>('sync_now'),
+  sheetPreview: (tab: string) => call<SheetPreview>('sheet_preview', { tab }),
+  searchStudents: (query: string, limit = 6) =>
+    call<StudentHit[]>('search_students', { query, limit }),
+  listDuplicates: () => call<DuplicateItem[]>('list_duplicates'),
+  resolveDuplicate: (id: string, action: DuplicateAction, studentId?: string) =>
+    call<DuplicateItem[]>('resolve_duplicate', { id, action, studentId }),
 
   importStatus: () => call<{ done: boolean }>('import_status'),
 

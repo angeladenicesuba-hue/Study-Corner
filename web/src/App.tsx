@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { SaleRecord } from '@shared/types';
 import { isClosingSoon } from '@shared/billing';
-import { api, BootstrapData, SyncStatus } from './api';
+import { api, BootstrapData, SheetStatus, SyncStatus } from './api';
+import { timeAgo } from './views/SheetView';
 import { AppVersionInfo, checkForAppUpdate } from './updater';
 import { StudySubTab, StudyView } from './views/StudyView';
 import { FoodPosView } from './views/FoodPosView';
@@ -45,6 +46,8 @@ export const App: React.FC = () => {
   const [staffName, setStaffName] = useState<string>('Front Desk');
   const [lastSale, setLastSale] = useState<SaleRecord | null>(null);
   const [sync, setSync] = useState<SyncStatus | null>(null);
+  const [sheet, setSheet] = useState<SheetStatus | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'sheet' | undefined>(undefined);
   const [showTutorial, setShowTutorial] = useState<boolean>(() => !hasSeenTutorial());
   const [availableUpdate, setAvailableUpdate] = useState<AppVersionInfo | null>(null);
   const [dismissedUpdate, setDismissedUpdate] = useState<boolean>(false);
@@ -56,6 +59,7 @@ export const App: React.FC = () => {
     const res = await api.getBootstrap().catch(() => null);
     if (res) setData(res);
     api.syncStatus().then(setSync, () => {});
+    api.sheetStatus().then(setSheet, () => {});
   };
 
   useEffect(() => {
@@ -264,7 +268,10 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setSection(section === 'settings' ? 'study' : 'settings')}
+              onClick={() => {
+                setSettingsTab(undefined);
+                setSection(section === 'settings' ? 'study' : 'settings');
+              }}
               title="Settings"
               aria-label="Settings"
               aria-pressed={section === 'settings'}
@@ -310,6 +317,25 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Stale sheet sync banner */}
+      {sheet?.stale && (
+        <div role="status" className="border-b border-slate-200 bg-slate-100 px-4 py-2 text-xs text-slate-800">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold">Last synced {timeAgo(sheet.lastSyncAt)}. Check the sheet connection.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsTab('sheet');
+                setSection('settings');
+              }}
+              className="min-h-8 font-bold text-blue-700 underline"
+            >
+              Open Sheet
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 8:45 PM Closing Reminder Banner */}
       {closingSoon && data.activeVisits.length > 0 && (
         <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-bold text-amber-950">
@@ -331,6 +357,7 @@ export const App: React.FC = () => {
             planSubs={data.planSubs}
             staffName={staffName}
             onRefresh={loadBootstrap}
+            duplicateCount={sheet?.duplicateCount ?? 0}
             onSaleCompleted={(sale) => {
               setLastSale(sale);
               loadBootstrap();
@@ -356,6 +383,9 @@ export const App: React.FC = () => {
 
         {section === 'settings' && (
           <SettingsView
+            key={settingsTab ?? 'settings'}
+            initialTab={settingsTab}
+            onSheetStatus={setSheet}
             settings={data.settings}
             products={data.products}
             onRefresh={loadBootstrap}

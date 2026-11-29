@@ -28,7 +28,7 @@ import {
   isPlanActiveOnDate,
   isWithinOperatingHours,
 } from '@shared/billing';
-import { api } from '../api';
+import { api, StudentHit } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
 
 interface WhosInViewProps {
@@ -127,19 +127,27 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   const now = new Date();
   const todayYmd = now.toISOString().slice(0, 10);
   const withinHours = isWithinOperatingHours(now, settings.openHour, settings.closeHour);
-  const query = customerName.trim().toLowerCase();
-  const matchingCustomers =
-    showSuggestions && query.length > 0 && selectedCustomerId === null
-      ? customers
-          .filter(
-            (c) =>
-              c.name.toLowerCase().includes(query) ||
-              (c.memberCardNo && c.memberCardNo.toLowerCase().includes(query))
-          )
-          .slice(0, 6)
-      : [];
+  const [matchingCustomers, setMatches] = useState<StudentHit[]>([]);
+  useEffect(() => {
+    const q = customerName.trim();
+    if (!showSuggestions || !q || selectedCustomerId !== null) {
+      setMatches([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      api.searchStudents(q, 6).then(
+        (r) => live && setMatches(r),
+        () => live && setMatches([])
+      );
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [customerName, showSuggestions, selectedCustomerId]);
 
-  const handleSelectCustomer = (c: Customer) => {
+  const handleSelectCustomer = (c: StudentHit) => {
     setSelectedCustomerId(c.id);
     setCustomerName(c.name);
     setIsMember(Boolean(c.isMember));
@@ -247,9 +255,11 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                   >
                     <div>
                       <div className="font-bold text-slate-900">{c.name}</div>
-                      {c.memberCardNo && (
-                        <div className="text-[11px] text-slate-600">Card: {c.memberCardNo}</div>
-                      )}
+                      <div className="text-[11px] text-slate-600">
+                        {[c.studentNo, c.phone, c.memberCardNo && `Card: ${c.memberCardNo}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {Boolean(c.isMember) && (
