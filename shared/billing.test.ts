@@ -58,6 +58,13 @@ describe('Study Corner Billing Rules (Feb 2, 2026 Price List)', () => {
     expect(computeTimeCharge(mins, false).amount).toBe(230);
   });
 
+  it('caps UTC timestamps using Manila closing time regardless of host timezone', () => {
+    // 02:00Z = 10:00 Manila, 13:15Z = 21:15 Manila -> capped at 21:00 Manila (11 hours = 660 mins)
+    expect(computeElapsedMinutes('2026-11-11T02:00:00.000Z', '2026-11-11T13:15:00.000Z', 21)).toBe(660);
+    // 16:30Z on Nov 10 = 00:30 Manila on Nov 11 -> caps at Nov 11 9:00 PM Manila (20.5h = 1230 mins)
+    expect(computeElapsedMinutes('2026-11-10T16:30:00.000Z', '2026-11-11T14:00:00.000Z', 21)).toBe(1230);
+  });
+
   it('validates operating hours (8 AM to 9 PM)', () => {
     expect(isWithinOperatingHours(new Date('2026-11-11T07:59:00'))).toBe(false);
     expect(isWithinOperatingHours(new Date('2026-11-11T08:00:00'))).toBe(true);
