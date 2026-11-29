@@ -10,7 +10,7 @@ import {
   Download,
   X,
 } from 'lucide-react';
-import { SaleRecord } from '@shared/types';
+import { InventoryData, SaleRecord } from '@shared/types';
 import { hoursForDate, isClosingSoon } from '@shared/billing';
 import { api, BootstrapData, SheetStatus, SyncStatus } from './api';
 import { timeAgo } from './views/SheetView';
@@ -49,6 +49,7 @@ export const App: React.FC = () => {
   const [lastSale, setLastSale] = useState<SaleRecord | null>(null);
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [sheet, setSheet] = useState<SheetStatus | null>(null);
+  const [inventory, setInventory] = useState<InventoryData | null>(null);
   const [settingsTab, setSettingsTab] = useState<'sheet' | undefined>(undefined);
   const [showTutorial, setShowTutorial] = useState<boolean>(() => !hasSeenTutorial());
   const [availableUpdate, setAvailableUpdate] = useState<AppVersionInfo | null>(null);
@@ -62,7 +63,10 @@ export const App: React.FC = () => {
     if (res) setData(res);
     api.syncStatus().then(setSync, () => {});
     api.sheetStatus().then(setSheet, () => {});
+    loadInventory();
   };
+
+  const loadInventory = () => api.listInventory().then(setInventory, () => {});
 
   useEffect(() => {
     loadBootstrap();
@@ -163,6 +167,7 @@ export const App: React.FC = () => {
       id: 'food',
       label: 'Food POS',
       icon: <Utensils className="h-4 w-4" />,
+      badge: inventory?.materials.filter((m) => m.status !== 'ok').length,
     },
     {
       id: 'room',
@@ -379,6 +384,8 @@ export const App: React.FC = () => {
             settings={data.settings}
             staffName={staffName}
             activeVisits={data.activeVisits}
+            inventory={inventory}
+            onInventoryChanged={loadInventory}
             onSaleCompleted={(sale) => {
               setLastSale(sale);
               loadBootstrap();

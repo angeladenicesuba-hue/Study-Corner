@@ -15,11 +15,14 @@ import {
   Download,
   Sheet,
   Trash2,
+  ImagePlus,
 } from 'lucide-react';
 import { AppSettings, Product } from '@shared/types';
 import { DEFAULT_WEEKLY_HOURS } from '@shared/billing';
 import { api, SheetStatus } from '../api';
 import { SheetView } from './SheetView';
+import { ProductThumb } from './FoodPosView';
+import { toProductThumbnail } from '../imageResize';
 import { RoomRatesCard } from './RoomView';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
 import {
@@ -45,6 +48,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   iced_coffee: 'Coffee',
   non_coffee: 'Non-Coffee',
   lunch_dinner: 'Meals',
+  retail: 'Retail',
   other: 'Other',
 };
 
@@ -68,7 +72,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [uiPrefs, setUiPrefs] = useState<UiPreferences>(() => loadUiPreferences());
   const [formSettings, setFormSettings] = useState<AppSettings>(settings);
   const [newProdName, setNewProdName] = useState('');
-  const [newProdCategory, setNewProdCategory] = useState<'iced_coffee' | 'non_coffee' | 'lunch_dinner'>('iced_coffee');
+  const [newProdCategory, setNewProdCategory] = useState<Product['category']>('iced_coffee');
   const [newProdPrice, setNewProdPrice] = useState('');
   const [banner, setBanner] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -128,6 +132,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       price: p.price,
       active: p.active ? 0 : 1,
     });
+    onRefresh();
+  };
+
+  const handleProductPicture = async (p: Product, file: File | undefined) => {
+    if (!file) return;
+    try {
+      const imageUrl = await toProductThumbnail(file);
+      await api.saveProduct({ id: p.id, name: p.name, category: p.category, price: p.price, active: p.active, imageUrl });
+      setBanner(`Picture saved for ${p.name}.`);
+      onRefresh();
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleClearPicture = async (p: Product) => {
+    await api.saveProduct({ id: p.id, name: p.name, category: p.category, price: p.price, active: p.active, imageUrl: '' });
+    onRefresh();
+  };
+
+  const handleRemoveProduct = async (p: Product) => {
+    if (!window.confirm(`Remove ${p.name} from the menu? Past receipts keep it.`)) return;
+    await api.removeProduct(p.id);
+    setBanner(`${p.name} removed from the menu.`);
     onRefresh();
   };
 
@@ -347,12 +375,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <select
                 id="new-prod-cat"
                 value={newProdCategory}
-                onChange={(e) => setNewProdCategory(e.target.value as any)}
+                onChange={(e) => setNewProdCategory(e.target.value as Product['category'])}
                 className="mt-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
               >
                 <option value="iced_coffee">Coffee</option>
                 <option value="non_coffee">Non-Coffee</option>
                 <option value="lunch_dinner">Meals</option>
+                <option value="retail">Retail</option>
               </select>
             </div>
             <div>
@@ -378,17 +407,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="divide-y divide-slate-100">
             {products.map((p) => (
-              <div
-                key={p.id}
-                className={`flex items-center justify-between py-2.5 text-xs ${
-                  p.active ? '' : 'opacity-50'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="font-bold text-slate-900 text-sm">{p.name}</span>
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                    {CATEGORY_LABELS[p.category] || p.category}
-                  </span>
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <div className={`flex min-w-0 items-center gap-2.5 ${p.active ? '' : 'opacity-60'}`}>
+                  <label className="group relative cursor-pointer" title="Change picture">
+                    <ProductThumb product={p} size="sm" />
+                    <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                      <ImagePlus className="h-4 w-4" />
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      aria-label={`Picture for ${p.name}`}
+                      onChange={(e) => {
+                        handleProductPicture(p, e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {CATEGORY_LABELS[p.category] || p.category}
+                      </span>
+                      {p.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearPicture(p)}
+                          className="text-[11px] font-semibold text-slate-600 hover:underline"
+                        >
+                          Remove picture
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 tabular-nums">
                   <label className="sr-only" htmlFor={`price-${p.id}`}>
@@ -404,14 +457,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={Boolean(p.active)}
                     onClick={() => handleToggleProduct(p)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
                       p.active
-                        ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        : 'bg-blue-600 text-white'
+                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                        : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                     }`}
+                    title={p.active ? 'Tap to mark unavailable' : 'Tap to make available'}
                   >
-                    {p.active ? 'Hide' : 'Show'}
+                    {p.active ? 'Available' : 'Unavailable'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveProduct(p)}
+                    aria-label={`Remove ${p.name}`}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                  >
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               </div>

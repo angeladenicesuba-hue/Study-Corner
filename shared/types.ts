@@ -27,9 +27,34 @@ export interface PlanRate {
 export interface Product {
   id: string;
   name: string;
-  category: 'iced_coffee' | 'non_coffee' | 'lunch_dinner' | 'other';
+  category: 'iced_coffee' | 'non_coffee' | 'lunch_dinner' | 'retail' | 'other';
   price: number;
   active: number;
+  imageUrl?: string | null;
+}
+
+export interface Material {
+  id: string;
+  name: string;
+  unit: string;
+  lowAt: number;
+  stock: number;
+  status: StockStatus;
+}
+
+export type StockStatus = 'ok' | 'low' | 'out';
+
+export interface MaterialUsage {
+  id: string;
+  productId: string;
+  materialId: string;
+  qty: number;
+}
+
+export interface InventoryData {
+  materials: Material[];
+  usage: MaterialUsage[];
+  productStatus: Record<string, StockStatus>;
 }
 
 export interface Customer {
@@ -87,11 +112,12 @@ export interface PaymentInput {
 export interface SaleLine {
   id?: string;
   saleId?: string;
-  type: 'time' | 'plan' | 'membership' | 'food' | 'room';
+  type: 'time' | 'plan' | 'membership' | 'food' | 'room' | 'other';
   item: string;
   qty: number;
   unitPrice: number;
   amount: number;
+  productId?: string;
 }
 
 export interface SaleRecord {

@@ -31,6 +31,7 @@ import {
 } from '@shared/billing';
 import { api, StudentHit } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
+import { OtherItemPad } from '../components/OtherItemPad';
 
 interface WhosInViewProps {
   visits: Visit[];
@@ -86,6 +87,8 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     await api.addFoodToVisit(visitId, productId, 1);
     onRefresh();
   };
+
+  const [otherPadVisit, setOtherPadVisit] = useState<Visit | null>(null);
 
   const handleRemoveFood = async (visitId: string, itemId: string) => {
     await api.removeFoodFromVisit(visitId, itemId);
@@ -486,6 +489,13 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                       </button>
                     </div>
                     <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+                      <button
+                        type="button"
+                        onClick={() => setOtherPadVisit(v)}
+                        className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:border-blue-600 hover:text-blue-700"
+                      >
+                        + Other item (any amount)
+                      </button>
                       {activeProducts.map((p) => (
                         <button
                           key={p.id}
@@ -540,6 +550,17 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
           qrPhImageUrl={settings.qrPhImageUrl}
           onCancel={() => setCheckoutPreview(null)}
           onConfirm={handleConfirmPayment}
+        />
+      )}
+
+      {otherPadVisit && (
+        <OtherItemPad
+          targetLabel={`${otherPadVisit.customerName}'s tab`}
+          onAdd={async (label, amount) => {
+            await api.addCustomItemToVisit(otherPadVisit.id, label, amount);
+            onRefresh();
+          }}
+          onClose={() => setOtherPadVisit(null)}
         />
       )}
     </div>

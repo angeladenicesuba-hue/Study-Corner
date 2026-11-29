@@ -136,21 +136,22 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
   const selectedBucket =
     (activeKey ? buckets.find((b) => b.key === activeKey) : null) || peakBucket;
 
-  // Revenue Mix (Green Screen Palette)
+  // Revenue Mix (coffee palette)
   const plansAndMember = data.byCategory.plan + data.byCategory.membership;
   const categoryItems = [
-    { label: 'Study Time', amount: data.byCategory.time, color: '#1F4B2C', dotClass: 'bg-[#1F4B2C]' },
-    { label: 'Food & Drinks', amount: data.byCategory.food, color: '#4D7111', dotClass: 'bg-[#4D7111]' },
-    { label: 'Plans & Cards', amount: plansAndMember, color: '#91EAAF', dotClass: 'bg-[#91EAAF]' },
-    { label: 'Meeting Room', amount: data.byCategory.room, color: '#2F7F5F', dotClass: 'bg-[#2F7F5F]' },
+    { label: 'Study Time', amount: data.byCategory.time, color: '#A84E12', dotClass: 'bg-[#A84E12]' },
+    { label: 'Food & Drinks', amount: data.byCategory.food, color: '#D49A55', dotClass: 'bg-[#D49A55]' },
+    { label: 'Plans & Cards', amount: plansAndMember, color: '#7C8A3E', dotClass: 'bg-[#7C8A3E]' },
+    { label: 'Meeting Room', amount: data.byCategory.room, color: '#B98B6A', dotClass: 'bg-[#B98B6A]' },
+    { label: 'Other items', amount: data.byCategory.other ?? 0, color: '#807D7D', dotClass: 'bg-[#807D7D]' },
   ];
   const categoryTotal = categoryItems.reduce((sum, item) => sum + item.amount, 0);
 
-  // Payment Methods Donut (Green Screen Palette)
+  // Payment Methods Donut (coffee palette)
   const paymentItems = [
-    { label: 'Cash', amount: data.byPayment.cash, color: '#1F4B2C', dotClass: 'bg-[#1F4B2C]' },
-    { label: 'QR Ph', amount: data.byPayment.qrph, color: '#4D7111', dotClass: 'bg-[#4D7111]' },
-    { label: 'Card', amount: data.byPayment.card, color: '#C3E956', dotClass: 'bg-[#C3E956]' },
+    { label: 'Cash', amount: data.byPayment.cash, color: '#A84E12', dotClass: 'bg-[#A84E12]' },
+    { label: 'QR Ph', amount: data.byPayment.qrph, color: '#D49A55', dotClass: 'bg-[#D49A55]' },
+    { label: 'Card', amount: data.byPayment.card, color: '#7C8A3E', dotClass: 'bg-[#7C8A3E]' },
   ];
   const paymentTotal = paymentItems.reduce((sum, item) => sum + item.amount, 0);
 
@@ -349,7 +350,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
                   cy="48"
                   r={radius}
                   fill="none"
-                  stroke="#E3F9EE"
+                  style={{ stroke: "rgb(var(--slate-100))" }}
                   strokeWidth="12"
                 />
                 {paymentTotal > 0 &&

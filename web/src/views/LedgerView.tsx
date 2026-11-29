@@ -494,7 +494,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
             <div className="mt-1 text-2xl font-extrabold text-slate-900">{formatPeso(data.grossSales)}</div>
             <div className="mt-1.5 text-xs text-slate-600">
               Time {formatPeso(data.byCategory.time)} · Food {formatPeso(data.byCategory.food)} · Plans{' '}
-              {formatPeso(data.byCategory.plan + data.byCategory.membership)} · Room {formatPeso(data.byCategory.room)}
+              {formatPeso(data.byCategory.plan + data.byCategory.membership)} · Room {formatPeso(data.byCategory.room)} · Other {formatPeso(data.byCategory.other ?? 0)}
             </div>
           </div>
 

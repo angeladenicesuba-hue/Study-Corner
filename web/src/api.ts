@@ -3,6 +3,8 @@ import {
   AppSettings,
   Customer,
   ExpenseRecord,
+  InventoryData,
+  Material,
   PaymentInput,
   PlanSub,
   Product,
@@ -30,7 +32,7 @@ export interface LedgerResponse {
   totalDiscounts: number;
   totalExpenses: number;
   netIncome: number;
-  byCategory: { time: number; plan: number; membership: number; food: number; room: number };
+  byCategory: { time: number; plan: number; membership: number; food: number; room: number; other: number };
   byPayment: { cash: number; card: number; qrph: number };
   sales: SaleRecord[];
   expenses: ExpenseRecord[];
@@ -182,7 +184,31 @@ export const api = {
     category: string;
     price: number;
     active?: number;
+    /** undefined keeps the picture, '' removes it */
+    imageUrl?: string;
   }) => call<Product>('save_product', { input }),
+
+  removeProduct: (id: string) => call<{ removed: string }>('remove_product', { id }),
+
+  addCustomItemToVisit: (visitId: string, label: string, amount: number) =>
+    call<Visit>('add_custom_item_to_visit', { visitId, label, amount }),
+
+  listInventory: () => call<InventoryData>('list_inventory'),
+  saveMaterial: (input: { id?: string; name: string; unit?: string; lowAt?: number }) =>
+    call<Material>('save_material', { input }),
+  removeMaterial: (id: string) => call<{ removed: string }>('remove_material', { id }),
+  setProductMaterials: (productId: string, items: Array<{ materialId: string; qty: number }>) =>
+    call<InventoryData>('set_product_materials', { productId, items }),
+  restockMaterial: (input: {
+    materialId: string;
+    qty: number;
+    cost?: number;
+    method?: 'cash' | 'card' | 'qrph' | 'bank';
+    note?: string;
+    staffName: string;
+  }) => call<InventoryData>('restock_material', { input }),
+  countMaterial: (materialId: string, counted: number, note: string | undefined, staffName: string) =>
+    call<InventoryData>('count_material', { materialId, counted, note, staffName }),
 
   saveCustomer: (input: {
     id?: string;
