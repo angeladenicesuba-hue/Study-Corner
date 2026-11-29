@@ -20,6 +20,7 @@ import { AppSettings, Product } from '@shared/types';
 import { DEFAULT_WEEKLY_HOURS } from '@shared/billing';
 import { api, SheetStatus } from '../api';
 import { SheetView } from './SheetView';
+import { RoomRatesCard } from './RoomView';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
 import {
   loadUiPreferences,
@@ -96,6 +97,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.preventDefault();
     const updated = await api.saveSettings({
       ...formSettings,
+      roomRates: settings.roomRates,
       shortStayRules: [...formSettings.shortStayRules].sort((a, b) => a.upToMinutes - b.upToMinutes),
     });
     setFormSettings(updated);
@@ -658,6 +660,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </form>
       )}
+
+      {tab === 'menu_rates' && <RoomRatesCard key={JSON.stringify(settings.roomRates)} settings={settings} onSaved={onRefresh} />}
 
       {/* Tab 3: QR Ph Image Uploader */}
       {tab === 'payments_display' && (

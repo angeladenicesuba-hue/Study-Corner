@@ -142,6 +142,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
     { label: 'Study Time', amount: data.byCategory.time, color: '#1F4B2C', dotClass: 'bg-[#1F4B2C]' },
     { label: 'Food & Drinks', amount: data.byCategory.food, color: '#4D7111', dotClass: 'bg-[#4D7111]' },
     { label: 'Plans & Cards', amount: plansAndMember, color: '#91EAAF', dotClass: 'bg-[#91EAAF]' },
+    { label: 'Meeting Room', amount: data.byCategory.room, color: '#2F7F5F', dotClass: 'bg-[#2F7F5F]' },
   ];
   const categoryTotal = categoryItems.reduce((sum, item) => sum + item.amount, 0);
 

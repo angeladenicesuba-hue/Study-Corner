@@ -87,7 +87,7 @@ export interface PaymentInput {
 export interface SaleLine {
   id?: string;
   saleId?: string;
-  type: 'time' | 'plan' | 'membership' | 'food';
+  type: 'time' | 'plan' | 'membership' | 'food' | 'room';
   item: string;
   qty: number;
   unitPrice: number;
@@ -145,4 +145,74 @@ export interface AppSettings {
   backupFolder: string;
   tiers: RateTier[];
   plans: PlanRate[];
+  roomRates: RoomRates;
+}
+
+export interface RoomTier {
+  minHours: number;
+  maxHours: number;
+  price: number;
+  includedPax: number;
+  extraPerPax: number;
+}
+
+export interface RoomRates {
+  tiers: RoomTier[];
+  maxPax: number;
+  extensionPerHour: number;
+  downpaymentPct: number;
+  refundPct: number;
+}
+
+export type RoomStatus = 'pending' | 'reserved' | 'in_use' | 'done' | 'cancelled';
+
+export interface RoomCharge {
+  id: string;
+  bookingId: string;
+  label: string;
+  amount: number;
+}
+
+export interface RoomBooking {
+  id: string;
+  customerName: string;
+  contact: string | null;
+  pax: number;
+  startAt: string; // YYYY-MM-DDTHH:mm, Manila time
+  endAt: string;
+  status: RoomStatus;
+  total: number;
+  downpayment: number;
+  paid: number;
+  notes: string | null;
+  createdAt: string;
+  extensionHours: number;
+  charges: RoomCharge[];
+  chargesTotal: number;
+  extensionFee: number;
+  grandTotal: number;
+  balance: number;
+  refundIfCancelled: number;
+}
+
+export interface RoomQuote {
+  hours: number;
+  tierMinHours: number;
+  tierMaxHours: number;
+  base: number;
+  includedPax: number;
+  extraPax: number;
+  extraPaxCharge: number;
+  total: number;
+  downpayment: number;
+}
+
+export interface RoomBookingInput {
+  id?: string;
+  customerName: string;
+  contact?: string;
+  pax: number;
+  startAt: string;
+  endAt: string;
+  notes?: string;
 }

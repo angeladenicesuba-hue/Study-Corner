@@ -1,4 +1,5 @@
 use crate::model::{AppSettings, PlanRate, RateTier};
+use crate::room::RoomRates;
 use rusqlite::types::ValueRef;
 use rusqlite::{params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,11 @@ const TABLES: &[Table] = &[
         ("counted_cash", I), ("expected_cash", I), ("notes", T),
     ]},
     Table { name: "products", cols: &[("name", T), ("category", T), ("price", I), ("active", I)] },
+    Table { name: "room_bookings", cols: &[
+        ("customer_name", T), ("contact", T), ("pax", I), ("start_at", T), ("end_at", T), ("status", T),
+        ("total", I), ("downpayment", I), ("paid", I), ("notes", T), ("created_at", T), ("extension_hours", I),
+    ]},
+    Table { name: "room_charges", cols: &[("booking_id", T), ("label", T), ("amount", I)] },
     // id is the setting key
     Table { name: "settings", cols: &[("value", T)] },
 ];
@@ -64,6 +70,8 @@ const INDEXES: &[(&str, &str)] = &[
     ("sale_lines", "sale_id"),
     ("payments", "sale_id"),
     ("plan_subs", "customer_id"),
+    ("room_bookings", "start_at"),
+    ("room_charges", "booking_id"),
 ];
 
 fn table(name: &str) -> Result<&'static Table> {
@@ -177,25 +185,39 @@ fn migrate(conn: &Connection) -> Result<()> {
              PRAGMA user_version = 2;",
         )?;
     }
+    if version < 3 {
+        atomic(conn, || {
+            create_tables(conn)?;
+            conn.execute_batch("PRAGMA user_version = 3")?;
+            Ok(())
+        })?;
+    }
     Ok(())
 }
 
 fn create_schema(conn: &Connection) -> Result<()> {
-    let mut sql = String::from(
+    let sql = String::from(
         "CREATE TABLE outbox (tbl TEXT NOT NULL, id TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (tbl, id));
          CREATE TABLE sync_base (tbl TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tbl, id));
          CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
     );
+    conn.execute_batch(&sql)?;
+    create_tables(conn)
+}
+
+/// Safe to run again: existing databases get tables added by later migrations.
+fn create_tables(conn: &Connection) -> Result<()> {
+    let mut sql = String::new();
     for t in TABLES {
         let cols: String = t.cols.iter().map(|(n, ty)| format!(", \"{n}\" {ty}")).collect();
         sql += &format!(
-            "CREATE TABLE {} (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, device_id TEXT NOT NULL, \
+            "CREATE TABLE IF NOT EXISTS {} (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, device_id TEXT NOT NULL, \
              deleted INTEGER NOT NULL DEFAULT 0{cols});",
             t.name
         );
     }
     for (tbl, col) in INDEXES {
-        sql += &format!("CREATE INDEX idx_{tbl}_{col} ON {tbl} ({col});");
+        sql += &format!("CREATE INDEX IF NOT EXISTS idx_{tbl}_{col} ON {tbl} ({col});");
     }
     conn.execute_batch(&sql)?;
     Ok(())
@@ -237,6 +259,7 @@ pub fn default_app_settings() -> AppSettings {
             plan("semi_month", "Semi-Month (15 Days)", 15, 1700, 1500),
             plan("monthly", "Monthly (30 Days)", 30, 2500, 2200),
         ],
+        room_rates: RoomRates::default(),
     }
 }
 
@@ -493,7 +516,7 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<()> {
     put(conn, "settings", &serde_json::json!({ "id": key, "value": value })).map(|_| ())
 }
 
-const JSON_SETTINGS: &[&str] = &["openHour", "closeHour", "weeklyHours", "shortStayRules", "membershipCardPrice", "tiers", "plans"];
+const JSON_SETTINGS: &[&str] = &["openHour", "closeHour", "weeklyHours", "shortStayRules", "membershipCardPrice", "tiers", "plans", "roomRates"];
 
 fn settings_to_kv(s: &AppSettings) -> Result<Vec<(String, String)>> {
     let Value::Object(m) = serde_json::to_value(s)? else { return Err("settings not an object".into()) };
@@ -569,7 +592,7 @@ mod tests {
     fn migrates_from_empty_and_seeds() {
         let c = db();
         let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, 3);
         assert_eq!(device_id(&c).unwrap().len(), 36);
         let products = list(&c, "products").unwrap();
         assert_eq!(products.len(), 15);

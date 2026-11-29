@@ -6,6 +6,9 @@ import {
   PaymentInput,
   PlanSub,
   Product,
+  RoomBooking,
+  RoomBookingInput,
+  RoomQuote,
   SaleLine,
   SaleRecord,
   ShiftRecord,
@@ -27,7 +30,7 @@ export interface LedgerResponse {
   totalDiscounts: number;
   totalExpenses: number;
   netIncome: number;
-  byCategory: { time: number; plan: number; membership: number; food: number };
+  byCategory: { time: number; plan: number; membership: number; food: number; room: number };
   byPayment: { cash: number; card: number; qrph: number };
   sales: SaleRecord[];
   expenses: ExpenseRecord[];
@@ -88,6 +91,13 @@ export interface CheckoutPreview {
   lines: SaleLine[];
   subtotal: number;
 }
+
+export interface RoomSaleResult {
+  booking: RoomBooking;
+  sale: SaleRecord | null;
+}
+
+export type RoomHours = Record<string, { open: number; close: number }>;
 
 export type TimeInInput = {
   customerId?: string | null;
@@ -206,6 +216,24 @@ export const api = {
   listDuplicates: () => call<DuplicateItem[]>('list_duplicates'),
   resolveDuplicate: (id: string, action: DuplicateAction, studentId?: string) =>
     call<DuplicateItem[]>('resolve_duplicate', { id, action, studentId }),
+
+  listRoomBookings: (from: string, to: string) =>
+    call<{ bookings: RoomBooking[]; hours: RoomHours }>('list_room_bookings', { from, to }),
+  quoteRoomBooking: (input: RoomBookingInput) => call<RoomQuote>('quote_room_booking', { input }),
+  createRoomBooking: (input: RoomBookingInput) => call<RoomBooking>('create_room_booking', { input }),
+  updateRoomBooking: (id: string, input: RoomBookingInput) =>
+    call<RoomBooking>('update_room_booking', { id, input }),
+  payRoomDownpayment: (id: string, payments: PaymentInput[], staffName: string) =>
+    call<RoomSaleResult>('pay_room_downpayment', { id, payments, staffName }),
+  startRoomBooking: (id: string) => call<RoomBooking>('start_room_booking', { id }),
+  extendRoomBooking: (id: string, hours: number) => call<RoomBooking>('extend_room_booking', { id, hours }),
+  addRoomCharge: (bookingId: string, label: string, amount: number) =>
+    call<RoomBooking>('add_room_charge', { bookingId, label, amount }),
+  removeRoomCharge: (chargeId: string) => call<RoomBooking>('remove_room_charge', { chargeId }),
+  checkoutRoomBooking: (id: string, payments: PaymentInput[], discount: number | undefined, staffName: string) =>
+    call<RoomSaleResult>('checkout_room_booking', { id, payments, discount, staffName }),
+  cancelRoomBooking: (id: string, staffName: string) =>
+    call<{ booking: RoomBooking; refund: number }>('cancel_room_booking', { id, staffName }),
 
   importStatus: () => call<{ done: boolean }>('import_status'),
 

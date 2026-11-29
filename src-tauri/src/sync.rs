@@ -46,6 +46,8 @@ const TABS: &[Tab] = &[
     Tab { name: "SaleLines", tbl: "sale_lines", cols: "saleId:s,type:s,item:s,qty:n,unitPrice:n,amount:n", renames: &[] },
     Tab { name: "Payments", tbl: "payments", cols: "saleId:s,method:s,amount:n,tendered:n,refNo:s", renames: &[] },
     Tab { name: "Expenses", tbl: "expenses", cols: "createdAt:s,category:s,amount:n,method:s,note:s,staffName:s", renames: &[] },
+    Tab { name: "RoomBookings", tbl: "room_bookings", cols: "customerName:s,contact:s,pax:n,startAt:s,endAt:s,status:s,total:n,downpayment:n,paid:n,notes:s,createdAt:s,extensionHours:n", renames: &[] },
+    Tab { name: "RoomCharges", tbl: "room_charges", cols: "bookingId:s,label:s,amount:n", renames: &[] },
     Tab { name: "Shifts", tbl: "shifts", cols: "openedAt:s,closedAt:s,openedBy:s,closedBy:s,openingCash:n,countedCash:n,expectedCash:n,notes:s", renames: &[] },
     Tab { name: "Products", tbl: "products", cols: "name:s,category:s,price:n,active:b", renames: &[] },
     Tab { name: "Settings", tbl: "settings", cols: "key:s,value:s", renames: &[] },
@@ -950,6 +952,35 @@ mod tests {
         assert_eq!(pending(&db), 0);
         assert_eq!(db::get_base(&db.lock().unwrap(), "students", sid).unwrap().unwrap()["studentNo"], "SC-00001-ABCD");
         assert!(db::get_meta(&db.lock().unwrap(), "last_sync_at").unwrap().is_some());
+    }
+
+    #[test]
+    fn room_tabs_push_and_pull() {
+        let (db, _) = setup();
+        let b = {
+            let c = db.lock().unwrap();
+            let b = crate::room::op_create(&c, "2026-11-30T01:00:00.000Z", crate::room::RoomBookingInput {
+                id: None, customer_name: "Ana".into(), contact: None, pax: 8,
+                start_at: "2026-12-01T10:00".into(), end_at: "2026-12-01T14:00".into(), notes: None,
+            }).unwrap();
+            crate::room::op_add_charge(&c, b["id"].as_str().unwrap(), "Extra chairs", 100).unwrap();
+            b
+        };
+        let mut fake = Fake::default();
+        run(&db, &mut fake).unwrap();
+        let rows = fake.pushes()[0]["rows"].clone();
+        let booking = &rows["RoomBookings"][0];
+        assert_eq!((&booking["customerName"], &booking["total"], &booking["startAt"]), (&json!("Ana"), &json!(1240), &json!("2026-12-01T10:00")));
+        assert_eq!((&rows["RoomCharges"][0]["bookingId"], &rows["RoomCharges"][0]["amount"]), (&b["id"], &json!(100)));
+        assert_eq!(pending(&db), 0);
+
+        fake.rows.entry("RoomBookings".into()).or_default().insert("r1".into(), json!({
+            "id": "r1", "updatedAt": REMOTE_LATER, "deviceId": "other", "deleted": false, "customerName": "Ben", "contact": "", "pax": 3,
+            "startAt": "2026-12-02T09:00", "endAt": "2026-12-02T12:00", "status": "reserved", "total": 1000, "downpayment": 500,
+            "paid": 500, "notes": "", "createdAt": "x", "extensionHours": 0 }));
+        run(&db, &mut fake).unwrap();
+        let r = local(&db, "room_bookings", "r1");
+        assert_eq!((&r["customerName"], &r["status"], &r["paid"]), (&json!("Ben"), &json!("reserved"), &json!(500)));
     }
 
     #[test]
