@@ -93,6 +93,7 @@ function push_(req) {
   if (!req.rows || typeof req.rows !== 'object' || Array.isArray(req.rows)) throw new Error('rows missing');
   var rejected = [];
   var assigned = {};
+  var stale = [];
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -109,13 +110,13 @@ function push_(req) {
         if (why) rejected.push({ tab: tab, id: row && typeof row.id === 'string' ? row.id.slice(0, 64) : null, reason: why });
         else good.push(row);
       });
-      if (good.length) upsert_(tab, def, good, assigned);
+      if (good.length) upsert_(tab, def, good, assigned, stale);
     });
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
-  return { ok: true, serverTime: new Date().toISOString(), assigned: assigned, rejected: rejected };
+  return { ok: true, serverTime: new Date().toISOString(), assigned: assigned, rejected: rejected, stale: stale };
 }
 
 function ping_() {
@@ -156,7 +157,7 @@ function openTab_(tab, def) {
   return { sheet: sheet, head: head };
 }
 
-function upsert_(tab, def, rows, assigned) {
+function upsert_(tab, def, rows, assigned, stale) {
   var t = openTab_(tab, def);
   var sheet = t.sheet;
   var head = t.head;
@@ -179,6 +180,7 @@ function upsert_(tab, def, rows, assigned) {
       var existingStamp = String(target[at('updatedAt')]);
       if (existingStamp && existingStamp > row.updatedAt) {
         if (isStudents) assigned[row.id] = String(target[at('studentNo')]);
+        stale.push(row.id);
         return;
       }
     }

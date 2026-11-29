@@ -73,7 +73,12 @@ pub type Reply = Result<Value, String>;
 pub struct SyncState {
     unlocked: AtomicBool,
     running: Mutex<()>,
+    // (wrong attempts, locked until)
+    pin_fails: Mutex<(u32, Option<std::time::Instant>)>,
 }
+
+const PIN_MAX_TRIES: u32 = 5;
+const PIN_LOCKOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 static WAKE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 
@@ -198,11 +203,14 @@ fn push(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Re
         };
 
         let mut assigned = Map::new();
+        // Rows the sheet skipped because its copy is newer stay queued; the next pull merges them.
+        let mut stale = std::collections::HashSet::new();
         if !pushed.is_empty() {
             let reply = check(send(&json!({ "token": token, "action": "push", "deviceId": device, "rows": rows }))?)?;
             if let Some(a) = reply["assigned"].as_object() {
                 assigned = a.clone();
             }
+            stale.extend(reply["stale"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)));
             let rejected = reply["rejected"].as_array().map(Vec::as_slice).unwrap_or(&[]);
             if let Some(first) = rejected.first() {
                 warning = Some(format!(
@@ -222,14 +230,21 @@ fn push(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Re
                 }
             }
             for (tab, mut local) in pushed {
+                if stale.contains(local["id"].as_str().unwrap_or("")) {
+                    continue;
+                }
                 if let Some(no) = assigned.get(local["id"].as_str().unwrap_or("")).filter(|n| tab.tbl == "students" && n.is_string()) {
                     local["studentNo"] = no.clone();
                 }
                 db::set_base(&conn, tab.tbl, local["id"].as_str().unwrap_or(""), &local)?;
             }
-            db::clear_outbox(&conn, &entries)
+            let done: Vec<_> = entries.iter().filter(|e| !stale.contains(&e.id)).cloned().collect();
+            db::clear_outbox(&conn, &done)
         })
         .map_err(es)?;
+        if !stale.is_empty() {
+            return Ok(warning);
+        }
     }
 }
 
@@ -553,15 +568,29 @@ pub fn set_pin(db: &Mutex<Connection>, st: &SyncState, pin: &str) -> CmdResult {
 }
 
 pub fn unlock(db: &Mutex<Connection>, st: &SyncState, pin: &str) -> CmdResult {
+    let mut fails = st.pin_fails.lock().map_err(es)?;
+    if let Some(until) = fails.1 {
+        let now = std::time::Instant::now();
+        if now < until {
+            return Err(format!("Too many wrong PINs. Try again in {} s", (until - now).as_secs() + 1));
+        }
+        *fails = (0, None);
+    }
     {
         let conn = lock(db)?;
         let (Some(salt), Some(hash)) = (db::get_meta(&conn, "sheet_pin_salt").map_err(es)?, db::get_meta(&conn, "sheet_pin_hash").map_err(es)?) else {
             return Err("No PIN set yet".into());
         };
         if !same(&hash, &hash_pin(&salt, pin)) {
+            fails.0 += 1;
+            if fails.0 >= PIN_MAX_TRIES {
+                fails.1 = Some(std::time::Instant::now() + PIN_LOCKOUT);
+            }
             return Err("Wrong PIN".into());
         }
     }
+    *fails = (0, None);
+    drop(fails);
     st.unlocked.store(true, Ordering::SeqCst);
     status(db, st)
 }
@@ -795,6 +824,8 @@ mod tests {
         offline: bool,
         only_action: &'static str,
         serial: u32,
+        // Another device's write that lands between our pull and our push.
+        race: Option<(String, String, Value)>,
     }
 
     const REMOTE_LATER: &str = "2099-01-01T00:00:00.000Z";
@@ -812,7 +843,11 @@ mod tests {
                 "ping" => Ok(json!({ "ok": true, "serverTime": "2026-11-29T00:00:00.000Z", "tabs": [] })),
                 "preview" => Ok(json!({ "ok": true, "headers": ["a", "b"], "rows": [["1", null], [2, true]] })),
                 "push" => {
+                    if let Some((tab, id, row)) = self.race.take() {
+                        self.rows.entry(tab).or_default().insert(id, row);
+                    }
                     let mut assigned = Map::new();
+                    let mut stale = Vec::new();
                     for (tab, list) in req["rows"].as_object().unwrap() {
                         for row in list.as_array().unwrap() {
                             let stamp = row["updatedAt"].as_str().unwrap();
@@ -821,6 +856,7 @@ mod tests {
                             let id = row["id"].as_str().unwrap().to_string();
                             let mut stored = table.get(&id).cloned().unwrap_or(json!({}));
                             if stored["updatedAt"].as_str() > row["updatedAt"].as_str() {
+                                stale.push(json!(id));
                                 continue;
                             }
                             for (k, v) in row.as_object().unwrap() {
@@ -836,7 +872,7 @@ mod tests {
                             table.insert(id, stored);
                         }
                     }
-                    Ok(json!({ "ok": true, "serverTime": "2026-11-29T00:00:00.000Z", "assigned": assigned, "rejected": [] }))
+                    Ok(json!({ "ok": true, "serverTime": "2026-11-29T00:00:00.000Z", "assigned": assigned, "rejected": [], "stale": stale }))
                 }
                 "pull" => {
                     let since = req["since"].as_str().unwrap();
@@ -979,6 +1015,27 @@ mod tests {
 
         let merged = local(&db, "students", &sid);
         assert_eq!((&merged["phone"], &merged["school"]), (&json!("09189999999"), &json!("UST")));
+        let sheet = fake.row("Students", &sid);
+        assert_eq!((&sheet["mobile"], &sheet["school"]), (&json!("09189999999"), &json!("UST")));
+        assert_eq!(pending(&db), 0);
+    }
+
+    #[test]
+    fn row_skipped_as_stale_stays_queued_and_merges_next_sync() {
+        let (db, _) = setup();
+        let sid = put(&db, "students", student("Maria"))["id"].as_str().unwrap().to_string();
+        let mut fake = Fake::default();
+        run(&db, &mut fake).unwrap();
+
+        db::update(&db.lock().unwrap(), "students", &sid, &json!({ "phone": "09189999999" })).unwrap();
+        let mut theirs = fake.row("Students", &sid).clone();
+        theirs["school"] = json!("UST");
+        theirs["updatedAt"] = json!(REMOTE_LATER);
+        fake.race = Some(("Students".into(), sid.clone(), theirs));
+        run(&db, &mut fake).unwrap();
+        assert_eq!(pending(&db), 1, "skipped row must not be marked synced");
+
+        run(&db, &mut fake).unwrap();
         let sheet = fake.row("Students", &sid);
         assert_eq!((&sheet["mobile"], &sheet["school"]), (&json!("09189999999"), &json!("UST")));
         assert_eq!(pending(&db), 0);
@@ -1178,6 +1235,13 @@ mod tests {
         assert!(set_pin(&db, &st, "9999").is_err(), "cannot replace the PIN while locked");
         assert_eq!(unlock(&db, &st, "0000").unwrap_err(), "Wrong PIN");
         assert_eq!(status(&db, &st).unwrap()["unlocked"], false);
+        assert_eq!(unlock(&db, &st, "1234").unwrap()["unlocked"], true);
+        st.unlocked.store(false, Ordering::SeqCst);
+        for _ in 0..PIN_MAX_TRIES {
+            assert_eq!(unlock(&db, &st, "0000").unwrap_err(), "Wrong PIN");
+        }
+        assert!(unlock(&db, &st, "1234").unwrap_err().starts_with("Too many wrong PINs"), "locked out even with the right PIN");
+        *st.pin_fails.lock().unwrap() = (0, None);
         assert_eq!(unlock(&db, &st, "1234").unwrap()["unlocked"], true);
         set_pin(&db, &st, "5678").unwrap();
 
