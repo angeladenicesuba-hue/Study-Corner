@@ -168,6 +168,15 @@ fn migrate(conn: &Connection) -> Result<()> {
             Ok(())
         })?;
     }
+    if version < 2 {
+        conn.execute_batch(
+            "CREATE TABLE possible_duplicates (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, fields TEXT NOT NULL,
+                 candidates TEXT NOT NULL, form_row INTEGER, created_at TEXT NOT NULL
+             );
+             PRAGMA user_version = 2;",
+        )?;
+    }
     Ok(())
 }
 
@@ -539,7 +548,7 @@ mod tests {
     fn migrates_from_empty_and_seeds() {
         let c = db();
         let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 1);
+        assert_eq!(v, 2);
         assert_eq!(device_id(&c).unwrap().len(), 36);
         let products = list(&c, "products").unwrap();
         assert_eq!(products.len(), 15);

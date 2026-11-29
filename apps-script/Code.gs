@@ -42,6 +42,8 @@ function doPost(e) {
   try {
     if (req.action === 'push') return json_(push_(req));
     if (req.action === 'pull') return json_(pull_(req));
+    if (req.action === 'ping') return json_(ping_());
+    if (req.action === 'preview') return json_(preview_(req));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String((err && err.message) || err) });
@@ -114,6 +116,30 @@ function push_(req) {
     lock.releaseLock();
   }
   return { ok: true, serverTime: new Date().toISOString(), assigned: assigned, rejected: rejected };
+}
+
+function ping_() {
+  var tabs = SpreadsheetApp.getActiveSpreadsheet().getSheets().map(function (s) { return s.getName(); });
+  return { ok: true, serverTime: new Date().toISOString(), tabs: tabs };
+}
+
+function preview_(req) {
+  var tab = String(req.tab);
+  if (tab !== FORM_TAB && !Object.prototype.hasOwnProperty.call(TABS, tab)) throw new Error('unknown tab');
+  var limit = Math.min(Math.max(Math.floor(Number(req.limit)) || 50, 1), 50);
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(tab);
+  if (!sheet || sheet.getLastColumn() < 1) return { ok: true, headers: [], rows: [] };
+  var cols = sheet.getLastColumn();
+  var headers = sheet.getRange(1, 1, 1, cols).getValues()[0].map(String);
+  var count = Math.min(limit, sheet.getLastRow() - 1);
+  var rows = count < 1 ? [] : sheet.getRange(sheet.getLastRow() - count + 1, 1, count, cols).getValues();
+  return {
+    ok: true,
+    headers: headers,
+    rows: rows.map(function (r) {
+      return r.map(function (v) { return v instanceof Date ? v.toISOString() : String(v); });
+    })
+  };
 }
 
 function openTab_(tab, def) {

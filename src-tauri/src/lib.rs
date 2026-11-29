@@ -6,6 +6,7 @@ pub mod merge;
 pub mod model;
 pub mod search;
 pub mod students;
+pub mod sync;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -18,6 +19,8 @@ pub fn run() {
       std::fs::create_dir_all(&dir)?;
       let conn = db::open(&dir.join("study_corner.sqlite")).map_err(|e| e.to_string())?;
       app.manage(Mutex::new(conn));
+      app.manage(sync::SyncState::default());
+      sync::spawn(app.handle().clone());
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
@@ -39,6 +42,18 @@ pub fn run() {
       commands::sync_status,
       commands::import_status,
       commands::import_local_storage,
+      sync::sheet_status,
+      sync::sheet_set_pin,
+      sync::sheet_unlock,
+      sync::sheet_lock,
+      sync::sheet_reset_pin,
+      sync::sheet_connect,
+      sync::sheet_disconnect,
+      sync::sync_now,
+      sync::sheet_preview,
+      sync::search_students,
+      sync::list_duplicates,
+      sync::resolve_duplicate,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

@@ -20,6 +20,8 @@ getrandom = "0.3"
 tauri = { version = "2.13.0", features = [] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+sha2 = "0.10"
 
 # Small, fast release binaries (APK size is dominated by the Rust .so).
 [profile.release]
