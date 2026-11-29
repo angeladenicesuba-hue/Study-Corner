@@ -13,12 +13,10 @@ import {
   HelpCircle,
   RefreshCw,
   Download,
-  Trash2,
 } from 'lucide-react';
 import { AppSettings, Product } from '@shared/types';
 import { api } from '../api';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
-import { DataBackupSyncCard } from '../components/DataBackupSyncCard';
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -31,9 +29,6 @@ import {
 interface SettingsViewProps {
   settings: AppSettings;
   products: Product[];
-  lanIps: string[];
-  port: number;
-  dataDir: string;
   onRefresh: () => void;
   onOpenDeviceStudio?: () => void;
   onOpenTutorial?: () => void;
@@ -49,9 +44,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   products,
-  lanIps,
-  port,
-  dataDir,
   onRefresh,
   onOpenDeviceStudio,
   onOpenTutorial,
@@ -65,7 +57,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [banner, setBanner] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
-  const [confirmClearCache, setConfirmClearCache] = useState(false);
 
   useEffect(() => {
     setFormSettings(settings);
@@ -132,8 +123,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onRefresh();
   };
 
-  const offlineStats = api.getOfflineStats();
-
   const handleThemeChange = (theme: ThemeMode) => {
     const next = saveUiPreferences({ ...uiPrefs, theme });
     setUiPrefs(next);
@@ -191,7 +180,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
-            <span>Sync & Backup</span>
+            <span>App Info</span>
           </button>
         </div>
       </div>
@@ -537,45 +526,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* Tab 4: Sync, LAN & Backups */}
+      {/* Tab 4: App info & updates */}
       {tab === 'sync' && (
         <div className="mx-auto max-w-2xl space-y-5">
-          <DataBackupSyncCard onRefresh={onRefresh} onNotify={setBanner} />
-
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">LAN Hub, App Version & Device Tools</h2>
+              <h2 className="text-lg font-bold text-slate-900">App Version & Device Tools</h2>
               <p className="text-xs text-slate-600">
-                Connect tablets or phones over local Wi-Fi and manage app updates.
-              </p>
-            </div>
-
-            <div className="border-t border-slate-100 pt-4 space-y-1.5 text-xs">
-              <div className="font-bold text-slate-900">Tablet / Phone Wi-Fi Address</div>
-              {lanIps.length > 0 ? (
-                lanIps.map((ip) => (
-                  <div key={ip} className="font-mono text-sm font-bold text-blue-700">
-                    http://{ip}:{port}
-                  </div>
-                ))
-              ) : (
-                <div className="font-mono text-sm font-bold text-slate-800">http://localhost:{port}</div>
-              )}
-              <p className="text-slate-600">
-                Open this URL in Chrome or Safari on your tablet/phone and choose &quot;Add to Home Screen&quot;.
+                Manage app updates.
               </p>
             </div>
 
             <div className="border-t border-slate-100 pt-4 space-y-3 text-xs tabular-nums">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
-                <span>
-                  Pending Sync: <strong className="text-blue-700">{offlineStats.pendingSyncCount}</strong>
-                </span>
-                <span className="font-mono text-[11px] text-slate-600 break-all">
-                  Data Folder: {dataDir}
-                </span>
-              </div>
-
               {/* App Version & In-App APK Updater */}
               <div className="border-t border-slate-100 pt-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -649,34 +611,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 )}
 
-                {confirmClearCache ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => window.location.assign('/?clearCache=1')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Confirm Clear Cache</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearCache(false)}
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearCache(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                    <span>Clear Local Cache</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>

@@ -17,5 +17,5 @@
       "@shared/*": ["./shared/*"]
     }
   },
-  "include": ["shared", "server", "web"]
+  "include": ["shared", "web"]
 }

@@ -140,11 +140,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
   const handleQuickTimeInFromDirectory = async (opts: {
     key: string;
-    customerId: number;
+    customerId: string;
     customerName: string;
     isMember: boolean;
     memberCardNo?: string | null;
-    planSubId?: number | null;
+    planSubId?: string | null;
   }) => {
     setDirectoryError('');
     setCheckingInId(opts.key);

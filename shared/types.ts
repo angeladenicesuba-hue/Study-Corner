@@ -14,7 +14,7 @@ export interface PlanRate {
 }
 
 export interface Product {
-  id: number;
+  id: string;
   name: string;
   category: 'iced_coffee' | 'non_coffee' | 'lunch_dinner' | 'other';
   price: number;
@@ -22,7 +22,7 @@ export interface Product {
 }
 
 export interface Customer {
-  id: number;
+  id: string;
   name: string;
   memberCardNo: string | null;
   isMember: number; // 1 or 0
@@ -31,8 +31,8 @@ export interface Customer {
 }
 
 export interface PlanSub {
-  id: number;
-  customerId: number;
+  id: string;
+  customerId: string;
   customerName: string;
   planType: 'weekly' | 'semi_month' | 'monthly';
   startDate: string; // YYYY-MM-DD
@@ -43,9 +43,9 @@ export interface PlanSub {
 }
 
 export interface VisitFoodItem {
-  id: number;
-  visitId: number;
-  productId: number;
+  id: string;
+  visitId: string;
+  productId: string;
   itemName: string;
   qty: number;
   unitPrice: number;
@@ -53,12 +53,12 @@ export interface VisitFoodItem {
 }
 
 export interface Visit {
-  id: number;
-  customerId: number | null;
+  id: string;
+  customerId: string | null;
   customerName: string;
   memberCardNo: string | null;
   isMember: number;
-  planSubId: number | null;
+  planSubId: string | null;
   timeIn: string;  // ISO string
   timeOut: string | null;
   status: 'active' | 'checked_out' | 'cancelled';
@@ -74,8 +74,8 @@ export interface PaymentInput {
 }
 
 export interface SaleLine {
-  id?: number;
-  saleId?: number;
+  id?: string;
+  saleId?: string;
   type: 'time' | 'plan' | 'membership' | 'food';
   item: string;
   qty: number;
@@ -84,7 +84,7 @@ export interface SaleLine {
 }
 
 export interface SaleRecord {
-  id: number;
+  id: string;
   receiptNo: string;
   createdAt: string;
   staffName: string;
@@ -100,7 +100,7 @@ export interface SaleRecord {
 }
 
 export interface ExpenseRecord {
-  id: number;
+  id: string;
   createdAt: string;
   category: string;
   amount: number;
@@ -110,7 +110,7 @@ export interface ExpenseRecord {
 }
 
 export interface ShiftRecord {
-  id: number;
+  id: string;
   openedAt: string;
   closedAt: string | null;
   openedBy: string;

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { SaleRecord } from '@shared/types';
 import { isClosingSoon } from '@shared/billing';
-import { api, BootstrapData, isServerOnline } from './api';
+import { api, BootstrapData, SyncStatus } from './api';
 import { AppVersionInfo, checkForAppUpdate } from './updater';
 import { StudySubTab, StudyView } from './views/StudyView';
 import { FoodPosView } from './views/FoodPosView';
@@ -44,8 +44,7 @@ export const App: React.FC = () => {
   const [data, setData] = useState<BootstrapData | null>(null);
   const [staffName, setStaffName] = useState<string>('Front Desk');
   const [lastSale, setLastSale] = useState<SaleRecord | null>(null);
-  const [connected, setConnected] = useState<boolean>(true);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [sync, setSync] = useState<SyncStatus | null>(null);
   const [showTutorial, setShowTutorial] = useState<boolean>(() => !hasSeenTutorial());
   const [availableUpdate, setAvailableUpdate] = useState<AppVersionInfo | null>(null);
   const [dismissedUpdate, setDismissedUpdate] = useState<boolean>(false);
@@ -54,10 +53,9 @@ export const App: React.FC = () => {
   });
 
   const loadBootstrap = async () => {
-    const res = await api.getBootstrap();
-    setData(res);
-    setConnected(isServerOnline());
-    setPendingSyncCount(api.getOfflineStats().pendingSyncCount);
+    const res = await api.getBootstrap().catch(() => null);
+    if (res) setData(res);
+    api.syncStatus().then(setSync, () => {});
   };
 
   useEffect(() => {
@@ -68,41 +66,9 @@ export const App: React.FC = () => {
       }
     });
 
-    let evtSource: EventSource | null = null;
-    try {
-      evtSource = new EventSource('/api/events');
-      evtSource.onmessage = () => {
-        loadBootstrap();
-      };
-      evtSource.onerror = () => {
-        setConnected(false);
-        setPendingSyncCount(api.getOfflineStats().pendingSyncCount);
-      };
-    } catch {
-      setConnected(false);
-    }
-
-    const handleOnline = () => {
-      api.syncNow().then(() => loadBootstrap());
-    };
-    const handleOffline = () => {
-      setConnected(false);
-      setPendingSyncCount(api.getOfflineStats().pendingSyncCount);
-    };
-    const handleStorage = () => {
-      loadBootstrap();
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    window.addEventListener('storage', handleStorage);
-
-    return () => {
-      evtSource?.close();
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('storage', handleStorage);
-    };
+    // Rust owns the data; poll so changes pulled from the sheet show up.
+    const timer = setInterval(loadBootstrap, 30000);
+    return () => clearInterval(timer);
   }, []);
 
   if (!data) {
@@ -217,26 +183,29 @@ export const App: React.FC = () => {
               <span className="truncate text-base sm:text-xl font-bold tracking-tight text-slate-900">
                 {data.settings.shopName}
               </span>
-              <span
-                title={
-                  connected
-                    ? 'Connected to local hub & backed up in browser storage'
-                    : 'Running in offline browser storage'
-                }
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-slate-700"
-              >
+              {sync && (
                 <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    connected ? 'bg-emerald-500' : 'bg-amber-500'
-                  }`}
-                />
-                <span className="hidden sm:inline">{connected ? 'Synced' : 'Offline'}</span>
-                {pendingSyncCount > 0 && (
-                  <span className="font-bold text-amber-800 tabular-nums">
-                    ({pendingSyncCount})
+                  title={
+                    sync.sheetConfigured
+                      ? `Last synced: ${sync.lastSyncAt ?? 'never'}`
+                      : 'Not connected to sheet'
+                  }
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-slate-700"
+                >
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      !sync.sheetConfigured || sync.pendingCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span className="hidden sm:inline">
+                    {!sync.sheetConfigured
+                      ? 'Not connected to sheet'
+                      : sync.pendingCount > 0
+                        ? `${sync.pendingCount} pending`
+                        : 'Synced'}
                   </span>
-                )}
-              </span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -389,9 +358,6 @@ export const App: React.FC = () => {
           <SettingsView
             settings={data.settings}
             products={data.products}
-            lanIps={data.lanIps}
-            port={data.port}
-            dataDir={data.dataDir}
             onRefresh={loadBootstrap}
             onOpenDeviceStudio={() => setDeviceStudio(true)}
             onOpenTutorial={() => setShowTutorial(true)}

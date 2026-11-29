@@ -55,7 +55,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   onSaleCompleted,
 }) => {
   const [nowIso, setNowIso] = useState<string>(() => new Date().toISOString());
-  const [foodDrawerVisitId, setFoodDrawerVisitId] = useState<number | null>(null);
+  const [foodDrawerVisitId, setFoodDrawerVisitId] = useState<string | null>(null);
   const [checkoutPreview, setCheckoutPreview] = useState<{
     visit: Visit;
     timeOutIso: string;
@@ -67,8 +67,8 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [isMember, setIsMember] = useState(false);
   const [memberCardNo, setMemberCardNo] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
-  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [showDetails, setShowDetails] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -81,17 +81,17 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const handleAddFood = async (visitId: number, productId: number) => {
+  const handleAddFood = async (visitId: string, productId: string) => {
     await api.addFoodToVisit(visitId, productId, 1);
     onRefresh();
   };
 
-  const handleRemoveFood = async (visitId: number, itemId: number) => {
+  const handleRemoveFood = async (visitId: string, itemId: string) => {
     await api.removeFoodFromVisit(visitId, itemId);
     onRefresh();
   };
 
-  const handleStartCheckout = async (visitId: number) => {
+  const handleStartCheckout = async (visitId: string) => {
     const preview = await api.previewCheckout(visitId);
     setCheckoutPreview({
       visit: preview.visit,

@@ -84,8 +84,8 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [customerName, setCustomerName] = useState<string>('Walk-in Customer');
-  const [targetVisitId, setTargetVisitId] = useState<number | 'walk_in'>('walk_in');
-  const [cart, setCart] = useState<Record<number, number>>({});
+  const [targetVisitId, setTargetVisitId] = useState<string>('walk_in');
+  const [cart, setCart] = useState<Record<string, number>>({});
   const [showPayModal, setShowPayModal] = useState<boolean>(false);
   const [addingToTab, setAddingToTab] = useState<boolean>(false);
   const [tabBanner, setTabBanner] = useState<string>('');
@@ -94,7 +94,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
     (p) => p.active && (activeCategory === 'all' || p.category === activeCategory)
   );
 
-  const addToCart = (id: number, delta: number) => {
+  const addToCart = (id: string, delta: number) => {
     setCart((prev) => {
       const next = { ...prev };
       const qty = (next[id] || 0) + delta;
@@ -106,7 +106,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
 
   const cartLines: SaleLine[] = Object.entries(cart)
     .map(([idStr, qty]): SaleLine | null => {
-      const prod = products.find((p) => p.id === Number(idStr));
+      const prod = products.find((p) => p.id === idStr);
       if (!prod) return null;
       return {
         type: 'food',
@@ -147,7 +147,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
       try {
         for (const [idStr, qty] of Object.entries(cart)) {
           if (qty > 0) {
-            await api.addFoodToVisit(selectedVisit.id, Number(idStr), qty);
+            await api.addFoodToVisit(selectedVisit.id, idStr, qty);
           }
         }
         setTabBanner(`Added ${formatPeso(cartTotal)} to ${selectedVisit.customerName}'s tab.`);
@@ -199,7 +199,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
       try {
         for (const [idStr, qty] of Object.entries(cart)) {
           if (qty > 0) {
-            await api.addFoodToVisit(selectedVisit.id, Number(idStr), qty);
+            await api.addFoodToVisit(selectedVisit.id, idStr, qty);
           }
         }
         setTabBanner(`Added ${formatPeso(cartTotal)} to ${selectedVisit.customerName}'s tab.`);
@@ -293,7 +293,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
               value={selectedVisit ? String(selectedVisit.id) : 'walk_in'}
               onChange={(e) => {
                 const val = e.target.value;
-                setTargetVisitId(val === 'walk_in' ? 'walk_in' : Number(val));
+                setTargetVisitId(val === 'walk_in' ? 'walk_in' : val);
               }}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
             >
@@ -339,7 +339,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
       try {
         for (const [idStr, qty] of Object.entries(cart)) {
           if (qty > 0) {
-            await api.addFoodToVisit(selectedVisit.id, Number(idStr), qty);
+            await api.addFoodToVisit(selectedVisit.id, idStr, qty);
           }
         }
         setTabBanner(`Added ${formatPeso(cartTotal)} to ${selectedVisit.customerName}'s tab.`);
