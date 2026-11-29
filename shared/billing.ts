@@ -49,8 +49,21 @@ export function billableHours(minutes: number): number {
   return Math.max(1, Math.ceil(minutes / 60));
 }
 
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+const ISO_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/** Parses an ISO timestamp, treating offset-free timestamps as Manila (+08:00) time. */
+function parseIsoMs(iso: string): number {
+  const trimmed = iso.trim();
+  if (!ISO_TZ_RE.test(trimmed) && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed)) {
+    const ms = Date.parse(`${trimmed.replace(' ', 'T')}+08:00`);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  return Date.parse(trimmed);
+}
+
 /**
- * Caps effective checkout time at closing hour (default 9:00 PM on the same day)
+ * Caps effective checkout time at closing hour (default 9:00 PM Manila time on the same day)
  * so a forgotten Time Out does not overcharge the customer past operating hours.
  */
 export function computeElapsedMinutes(
@@ -58,14 +71,23 @@ export function computeElapsedMinutes(
   timeOutIso: string,
   closeHour: number = DEFAULT_CLOSE_HOUR
 ): number {
-  const start = new Date(timeInIso);
-  const end = new Date(timeOutIso);
+  const startMs = parseIsoMs(timeInIso);
+  const endMs = parseIsoMs(timeOutIso);
 
-  const closingTime = new Date(start);
-  closingTime.setHours(closeHour, 0, 0, 0);
+  const manilaStart = new Date(startMs + MANILA_OFFSET_MS);
+  const closingMs =
+    Date.UTC(
+      manilaStart.getUTCFullYear(),
+      manilaStart.getUTCMonth(),
+      manilaStart.getUTCDate(),
+      closeHour,
+      0,
+      0,
+      0
+    ) - MANILA_OFFSET_MS;
 
-  const effectiveEnd = end > closingTime && start < closingTime ? closingTime : end;
-  const diffMs = effectiveEnd.getTime() - start.getTime();
+  const effectiveEndMs = endMs > closingMs && startMs < closingMs ? closingMs : endMs;
+  const diffMs = effectiveEndMs - startMs;
   return Math.max(1, Math.ceil(diffMs / 60000));
 }
 
