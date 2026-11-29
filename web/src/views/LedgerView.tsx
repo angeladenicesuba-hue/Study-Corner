@@ -11,8 +11,22 @@ import {
 } from 'lucide-react';
 import { formatPeso } from '@shared/billing';
 import { api, LedgerResponse } from '../api';
-import { buildCsvFromRecords, downloadTextFile, generateOfflineCsvContent } from '../offlineStore';
 import { LedgerCharts } from '../components/LedgerCharts';
+
+function downloadTextFile(filename: string, content: string) {
+  const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.style.display = 'none';
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 3000);
+}
 
 interface LedgerViewProps {
   staffName: string;
@@ -84,7 +98,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
     setShiftBanner(
       `Shift closed. Expected: ${formatPeso(res.shift.expectedCash || 0)}, Counted: ${formatPeso(
         res.shift.countedCash || 0
-      )}. Backup saved (${res.backupFile}).`
+      )}.`
     );
     setCountedCash('');
     loadLedger(period);
@@ -93,12 +107,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
   const todayYmd = new Date().toISOString().slice(0, 10);
   const currentMonthYm = todayYmd.slice(0, 7);
 
-  const handleExportCsv = (type: 'sales' | 'payments' | 'expenses') => {
-    const filename = `${type}_${period || currentMonthYm}.csv`;
-    const content = data
-      ? buildCsvFromRecords(type, data.sales, data.expenses)
-      : generateOfflineCsvContent(type, period.slice(0, 7));
-
+  const handleExportCsv = async (type: 'sales' | 'payments' | 'expenses') => {
+    const { filename, content } = await api.exportCsv(type, period);
     downloadTextFile(filename, content);
     setCsvExport({ filename, content, copied: false });
     if (exportMenuRef.current) {
@@ -240,20 +250,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                   <span className="text-slate-500 tabular-nums">{period}</span>
                 </button>
               </div>
-              {data && data.csvFiles.length > 0 && (
-                <div className="pt-1">
-                  {data.csvFiles.slice(0, 3).map((f) => (
-                    <a
-                      key={f.relativePath}
-                      href={`/api/csv/download/${f.relativePath}`}
-                      download={f.name}
-                      className="block truncate rounded-lg px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      Hub: {f.name}
-                    </a>
-                  ))}
-                </div>
-              )}
             </div>
           </details>
         </div>
@@ -317,7 +313,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
       {activePanel === 'expense' && (
         <form
           onSubmit={handleAddExpense}
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-4"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-4"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-900">Record Shop Expense</h3>
@@ -408,12 +404,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
 
       {/* Collapsible Action Drawer: Shift Drawer Control */}
       {activePanel === 'shift' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-900">Shift & Cash Drawer</h3>
               <p className="text-xs text-slate-600">
-                Closing a shift reconciles physical drawer cash and saves a backup file.
+                Closing a shift reconciles physical drawer cash.
               </p>
             </div>
             <button
@@ -460,7 +456,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                   onClick={handleCloseShift}
                   className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                 >
-                  Close Shift & Backup
+                  Close Shift
                 </button>
               </div>
             </div>
@@ -492,13 +488,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
 
       {/* Unified Financial Summary Strip (No Hero-Metric Card Grid) */}
       {data && (
-        <div className="grid grid-cols-2 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)] lg:grid-cols-4 lg:divide-y-0 lg:divide-x tabular-nums">
+        <div className="grid grid-cols-2 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(45,22,6,0.04)] lg:grid-cols-4 lg:divide-y-0 lg:divide-x tabular-nums">
           <div className="p-5">
             <div className="text-xs font-semibold text-slate-600">Gross Sales ({data.period})</div>
             <div className="mt-1 text-2xl font-extrabold text-slate-900">{formatPeso(data.grossSales)}</div>
             <div className="mt-1.5 text-xs text-slate-600">
               Time {formatPeso(data.byCategory.time)} · Food {formatPeso(data.byCategory.food)} · Plans{' '}
-              {formatPeso(data.byCategory.plan + data.byCategory.membership)}
+              {formatPeso(data.byCategory.plan + data.byCategory.membership)} · Room {formatPeso(data.byCategory.room)} · Other {formatPeso(data.byCategory.other ?? 0)}
             </div>
           </div>
 
@@ -545,7 +541,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
 
       {/* Transactions Log (Sales & Expenses Switcher) */}
       {!loading && data && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
               <button

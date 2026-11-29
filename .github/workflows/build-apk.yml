@@ -6,12 +6,11 @@ on:
     paths-ignore:
       - '**/*.md'
       - '.gitignore'
-      - 'Study_Corner_POS_Complete_Guide.html'
-      - 'Study_Corner_POS_Complete_Guide.pdf'
+      - 'docs/**'
   workflow_dispatch:
 
 jobs:
-  build-android:
+  test:
     runs-on: ubuntu-latest
 
     steps:
@@ -21,18 +20,42 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Install dependencies and Tauri CLI
+      - name: Install Linux build dependencies for Tauri
         run: |
-          npm install
-          npm install -D @tauri-apps/cli@latest
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
 
-      - name: Build Web Frontend with Build Metadata
-        env:
-          GITHUB_RUN_NUMBER: ${{ github.run_number }}
-          GITHUB_SHA: ${{ github.sha }}
-        run: npm run build
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and web tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  build-android:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -55,45 +78,41 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Initialize Tauri Rust & Android Architecture
+      - name: Initialize Android project
         run: |
-          if [ ! -d "src-tauri" ]; then
-            npx tauri init --ci --app-name "Study Corner POS" --window-title "Study Corner POS" --frontend-dist "../dist/web" --dev-url "http://localhost:5173" --before-dev-command "" --before-build-command ""
-            sed -i 's/"com.tauri.dev"/"com.studycorner.pos"/g' src-tauri/tauri.conf.json
-          fi
-          if [ ! -d "src-tauri/gen/android" ]; then
-            npx tauri android init --ci
-          fi
-          # Bump Android versionCode so in-place APK updates succeed
-          if [ -f "src-tauri/gen/android/app/build.gradle.kts" ]; then
-            sed -i "s/versionCode = [0-9]*/versionCode = ${{ github.run_number }}/g" src-tauri/gen/android/app/build.gradle.kts
-          fi
+          npx tauri android init --ci
+          npx tauri icon src-tauri/icons/app-icon.png
 
-      - name: Build & Sign Android APK
+      - name: Build & Sign Android APK (release)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
-          mkdir -p release-assets
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release-keystore.jks
-            npx tauri android build --apk --target aarch64
-            UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" -o -name "*.apk" | head -n 1)
-            BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-            "$BUILD_TOOLS/apksigner" sign \
-              --ks release-keystore.jks \
-              --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
-              --ks-key-alias "$ANDROID_KEY_ALIAS" \
-              --key-pass "pass:$ANDROID_KEY_PASSWORD" \
-              --out release-assets/Study-Corner-POS.apk \
-              "$UNSIGNED_APK"
-          else
-            npx tauri android build --apk --debug --target aarch64
-            APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-            cp "$APK_FILE" release-assets/Study-Corner-POS.apk
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret missing. Refusing to publish a debug APK."
+            exit 1
           fi
+          mkdir -p release-assets
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+          # versionCode must grow every build so in-app updates install over the old APK.
+          npx tauri android build --apk --target aarch64 \
+            --config "{\"bundle\":{\"android\":{\"versionCode\":$((1000000 + GITHUB_RUN_NUMBER))}}}"
+          UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED_APK" aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release-keystore.jks \
+            --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass "pass:$ANDROID_KEY_PASSWORD" \
+            --out release-assets/Study-Corner-POS.apk \
+            aligned.apk
+          rm -f release-keystore.jks
+          ls -la release-assets
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -103,6 +122,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
+    needs: test
     runs-on: windows-latest
 
     steps:
@@ -112,31 +132,18 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Install dependencies and Tauri CLI
-        run: |
-          npm install
-          npm install -D @tauri-apps/cli@latest
-
-      - name: Build Web Frontend with Build Metadata
-        env:
-          GITHUB_RUN_NUMBER: ${{ github.run_number }}
-          GITHUB_SHA: ${{ github.sha }}
-        run: npm run build
+      - name: Install dependencies
+        run: npm ci
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Initialize Tauri Rust Architecture
-        shell: bash
-        run: |
-          if [ ! -d "src-tauri" ]; then
-            npx tauri init --ci --app-name "Study Corner POS" --window-title "Study Corner POS" --frontend-dist "../dist/web" --dev-url "http://localhost:5173" --before-dev-command "" --before-build-command ""
-            sed -i 's/"com.tauri.dev"/"com.studycorner.pos"/g' src-tauri/tauri.conf.json
-          fi
-
       - name: Build Windows Desktop Installer
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_SHA: ${{ github.sha }}
         run: npx tauri build
 
       - name: Prepare Release Windows Installers
@@ -191,6 +198,6 @@ jobs:
         with:
           tag_name: latest
           name: Study Corner POS (Latest APK & Windows)
-          body: Direct downloads for Android (APK) and Windows Desktop (EXE / MSI). For the full Counter PC SQLite + LAN Hub, run Start-StudyCorner-POS.bat.
+          body: Direct downloads for Android (APK) and Windows Desktop (EXE / MSI). Each device keeps a local SQLite database and syncs through the shared Google Sheet.
           files: release-assets/*
           make_latest: true

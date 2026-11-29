@@ -136,20 +136,22 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
   const selectedBucket =
     (activeKey ? buckets.find((b) => b.key === activeKey) : null) || peakBucket;
 
-  // Revenue Mix (Green Screen Palette)
+  // Revenue Mix (coffee palette)
   const plansAndMember = data.byCategory.plan + data.byCategory.membership;
   const categoryItems = [
-    { label: 'Study Time', amount: data.byCategory.time, color: '#1F4B2C', dotClass: 'bg-[#1F4B2C]' },
-    { label: 'Food & Drinks', amount: data.byCategory.food, color: '#4D7111', dotClass: 'bg-[#4D7111]' },
-    { label: 'Plans & Cards', amount: plansAndMember, color: '#91EAAF', dotClass: 'bg-[#91EAAF]' },
+    { label: 'Study Time', amount: data.byCategory.time, color: '#A84E12', dotClass: 'bg-[#A84E12]' },
+    { label: 'Food & Drinks', amount: data.byCategory.food, color: '#D49A55', dotClass: 'bg-[#D49A55]' },
+    { label: 'Plans & Cards', amount: plansAndMember, color: '#7C8A3E', dotClass: 'bg-[#7C8A3E]' },
+    { label: 'Meeting Room', amount: data.byCategory.room, color: '#B98B6A', dotClass: 'bg-[#B98B6A]' },
+    { label: 'Other items', amount: data.byCategory.other ?? 0, color: '#807D7D', dotClass: 'bg-[#807D7D]' },
   ];
   const categoryTotal = categoryItems.reduce((sum, item) => sum + item.amount, 0);
 
-  // Payment Methods Donut (Green Screen Palette)
+  // Payment Methods Donut (coffee palette)
   const paymentItems = [
-    { label: 'Cash', amount: data.byPayment.cash, color: '#1F4B2C', dotClass: 'bg-[#1F4B2C]' },
-    { label: 'QR Ph', amount: data.byPayment.qrph, color: '#4D7111', dotClass: 'bg-[#4D7111]' },
-    { label: 'Card', amount: data.byPayment.card, color: '#C3E956', dotClass: 'bg-[#C3E956]' },
+    { label: 'Cash', amount: data.byPayment.cash, color: '#A84E12', dotClass: 'bg-[#A84E12]' },
+    { label: 'QR Ph', amount: data.byPayment.qrph, color: '#D49A55', dotClass: 'bg-[#D49A55]' },
+    { label: 'Card', amount: data.byPayment.card, color: '#7C8A3E', dotClass: 'bg-[#7C8A3E]' },
   ];
   const paymentTotal = paymentItems.reduce((sum, item) => sum + item.amount, 0);
 
@@ -173,7 +175,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       {/* Left: Sales & Expense Trend Bar Chart */}
-      <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col justify-between">
+      <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] flex flex-col justify-between">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-blue-600" />
@@ -288,7 +290,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
       </div>
 
       {/* Right: Revenue Mix & Payment Split */}
-      <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col justify-between space-y-5">
+      <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] flex flex-col justify-between space-y-5">
         {/* Revenue Mix Stacked Bar */}
         <div>
           <div className="flex items-center justify-between">
@@ -348,7 +350,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
                   cy="48"
                   r={radius}
                   fill="none"
-                  stroke="#E3F9EE"
+                  style={{ stroke: "rgb(var(--slate-100))" }}
                   strokeWidth="12"
                 />
                 {paymentTotal > 0 &&

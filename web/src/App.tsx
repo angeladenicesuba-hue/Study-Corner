@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Users,
+  DoorOpen,
   Utensils,
   BookOpen,
   Settings,
@@ -9,18 +10,20 @@ import {
   Download,
   X,
 } from 'lucide-react';
-import { SaleRecord } from '@shared/types';
-import { isClosingSoon } from '@shared/billing';
-import { api, BootstrapData, isServerOnline } from './api';
+import { InventoryData, SaleRecord } from '@shared/types';
+import { hoursForDate, isClosingSoon } from '@shared/billing';
+import { api, BootstrapData, SheetStatus, SyncStatus } from './api';
+import { timeAgo } from './views/SheetView';
 import { AppVersionInfo, checkForAppUpdate } from './updater';
 import { StudySubTab, StudyView } from './views/StudyView';
 import { FoodPosView } from './views/FoodPosView';
 import { LedgerView } from './views/LedgerView';
+import { RoomView } from './views/RoomView';
 import { SettingsView } from './views/SettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { TutorialModal, hasSeenTutorial } from './components/TutorialModal';
 
-type SectionId = 'study' | 'food' | 'ledger' | 'settings';
+type SectionId = 'study' | 'food' | 'room' | 'ledger' | 'settings';
 
 function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   const params = new URLSearchParams(window.location.search);
@@ -31,7 +34,7 @@ function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   if (s === 'time_in' || s === 'whos_in') {
     return { section: 'study', subTab: 'whos_in' };
   }
-  if (s === 'food' || s === 'ledger' || s === 'settings' || s === 'study') {
+  if (s === 'food' || s === 'room' || s === 'ledger' || s === 'settings' || s === 'study') {
     return { section: s, subTab: 'whos_in' };
   }
   return { section: 'study', subTab: 'whos_in' };
@@ -44,8 +47,10 @@ export const App: React.FC = () => {
   const [data, setData] = useState<BootstrapData | null>(null);
   const [staffName, setStaffName] = useState<string>('Front Desk');
   const [lastSale, setLastSale] = useState<SaleRecord | null>(null);
-  const [connected, setConnected] = useState<boolean>(true);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [sync, setSync] = useState<SyncStatus | null>(null);
+  const [sheet, setSheet] = useState<SheetStatus | null>(null);
+  const [inventory, setInventory] = useState<InventoryData | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'sheet' | undefined>(undefined);
   const [showTutorial, setShowTutorial] = useState<boolean>(() => !hasSeenTutorial());
   const [availableUpdate, setAvailableUpdate] = useState<AppVersionInfo | null>(null);
   const [dismissedUpdate, setDismissedUpdate] = useState<boolean>(false);
@@ -54,11 +59,14 @@ export const App: React.FC = () => {
   });
 
   const loadBootstrap = async () => {
-    const res = await api.getBootstrap();
-    setData(res);
-    setConnected(isServerOnline());
-    setPendingSyncCount(api.getOfflineStats().pendingSyncCount);
+    const res = await api.getBootstrap().catch(() => null);
+    if (res) setData(res);
+    api.syncStatus().then(setSync, () => {});
+    api.sheetStatus().then(setSheet, () => {});
+    loadInventory();
   };
+
+  const loadInventory = () => api.listInventory().then(setInventory, () => {});
 
   useEffect(() => {
     loadBootstrap();
@@ -68,41 +76,9 @@ export const App: React.FC = () => {
       }
     });
 
-    let evtSource: EventSource | null = null;
-    try {
-      evtSource = new EventSource('/api/events');
-      evtSource.onmessage = () => {
-        loadBootstrap();
-      };
-      evtSource.onerror = () => {
-        setConnected(false);
-        setPendingSyncCount(api.getOfflineStats().pendingSyncCount);
-      };
-    } catch {
-      setConnected(false);
-    }
-
-    const handleOnline = () => {
-      api.syncNow().then(() => loadBootstrap());
-    };
-    const handleOffline = () => {
-      setConnected(false);
-      setPendingSyncCount(api.getOfflineStats().pendingSyncCount);
-    };
-    const handleStorage = () => {
-      loadBootstrap();
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    window.addEventListener('storage', handleStorage);
-
-    return () => {
-      evtSource?.close();
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('storage', handleStorage);
-    };
+    // Rust owns the data; poll so changes pulled from the sheet show up.
+    const timer = setInterval(loadBootstrap, 30000);
+    return () => clearInterval(timer);
   }, []);
 
   if (!data) {
@@ -127,7 +103,7 @@ export const App: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {(['study', 'food', 'ledger', 'settings'] as SectionId[]).map((sec) => (
+            {(['study', 'food', 'room', 'ledger', 'settings'] as SectionId[]).map((sec) => (
               <button
                 key={sec}
                 onClick={() => setSection(sec)}
@@ -191,6 +167,12 @@ export const App: React.FC = () => {
       id: 'food',
       label: 'Food POS',
       icon: <Utensils className="h-4 w-4" />,
+      badge: inventory?.materials.filter((m) => m.status !== 'ok').length,
+    },
+    {
+      id: 'room',
+      label: 'Room',
+      icon: <DoorOpen className="h-4 w-4" />,
     },
     {
       id: 'ledger',
@@ -199,44 +181,48 @@ export const App: React.FC = () => {
     },
   ];
 
-  const closingSoon = isClosingSoon(new Date(), data.settings.closeHour);
+  const closeHour = hoursForDate(data.settings, new Date()).close;
+  const closingSoon = isClosingSoon(new Date(), closeHour);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28 lg:pb-12">
       {/* Clean, Calm Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-30 bg-nav shadow-[0_2px_10px_rgba(45,22,6,0.18)]">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-4 py-3">
           {/* Brand & Sync Status */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <img
-              src="/logo.png"
+              src="/logo.webp"
               alt="Study Corner Logo"
-              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
+              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-[#FBF3EC] object-contain p-0.5"
             />
             <div className="flex items-center gap-2 min-w-0">
-              <span className="truncate text-base sm:text-xl font-bold tracking-tight text-slate-900">
+              <span className="truncate font-display text-lg sm:text-2xl font-semibold tracking-tight text-[#FBF3EC]">
                 {data.settings.shopName}
               </span>
-              <span
-                title={
-                  connected
-                    ? 'Connected to local hub & backed up in browser storage'
-                    : 'Running in offline browser storage'
-                }
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-slate-700"
-              >
+              {sync && (
                 <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    connected ? 'bg-emerald-500' : 'bg-amber-500'
-                  }`}
-                />
-                <span className="hidden sm:inline">{connected ? 'Synced' : 'Offline'}</span>
-                {pendingSyncCount > 0 && (
-                  <span className="font-bold text-amber-800 tabular-nums">
-                    ({pendingSyncCount})
+                  title={
+                    sync.sheetConfigured
+                      ? `Last synced: ${sync.lastSyncAt ?? 'never'}`
+                      : 'Not connected to sheet'
+                  }
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-[#FBF3EC]"
+                >
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      !sync.sheetConfigured || sync.pendingCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span className="hidden sm:inline">
+                    {!sync.sheetConfigured
+                      ? 'Not connected to sheet'
+                      : sync.pendingCount > 0
+                        ? `${sync.pendingCount} pending`
+                        : 'Synced'}
                   </span>
-                )}
-              </span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -251,8 +237,8 @@ export const App: React.FC = () => {
                   onClick={() => setSection(item.id)}
                   className={`relative flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
                     active
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#F2F2F0] text-[#8B3A00]'
+                      : 'text-[#FBF3EC]/85 hover:bg-white/10 hover:text-[#FBF3EC]'
                   }`}
                 >
                   {item.icon}
@@ -260,7 +246,7 @@ export const App: React.FC = () => {
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
                       className={`ml-0.5 rounded-full px-1.5 py-0.2 text-xs font-bold tabular-nums ${
-                        active ? 'bg-white text-blue-700' : 'bg-blue-100 text-blue-800'
+                        active ? 'bg-[#8B3A00] text-[#FBF3EC]' : 'bg-[#FBF3EC] text-[#8B3A00]'
                       }`}
                     >
                       {item.badge}
@@ -273,7 +259,7 @@ export const App: React.FC = () => {
 
           {/* Compact Staff Indicator + Quick Guide + Top-Right Settings */}
           <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="staff-name-input" className="hidden md:inline text-sm font-medium text-slate-600">
+            <label htmlFor="staff-name-input" className="hidden md:inline text-sm font-medium text-[#FBF3EC]/80">
               Staff:
             </label>
             <input
@@ -282,27 +268,30 @@ export const App: React.FC = () => {
               value={staffName}
               onChange={(e) => setStaffName(e.target.value)}
               aria-label="Staff Name"
-              className="w-20 sm:w-28 rounded-xl border border-slate-300 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="w-20 sm:w-28 rounded-xl border border-white/25 bg-white/10 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#FBF3EC] focus:border-[#FBF3EC] focus:bg-white/15 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowTutorial(true)}
               title="Open Quick Guide"
               aria-label="Open Quick Guide"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-[#FBF3EC] hover:bg-white/20 transition"
             >
               <HelpCircle className="h-5 w-5" />
             </button>
             <button
               type="button"
-              onClick={() => setSection(section === 'settings' ? 'study' : 'settings')}
+              onClick={() => {
+                setSettingsTab(undefined);
+                setSection(section === 'settings' ? 'study' : 'settings');
+              }}
               title="Settings"
               aria-label="Settings"
               aria-pressed={section === 'settings'}
               className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
                 section === 'settings'
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'border-[#F2F2F0] bg-[#F2F2F0] text-[#8B3A00]'
+                  : 'border-white/20 bg-white/10 text-[#FBF3EC] hover:bg-white/20'
               }`}
             >
               <Settings className="h-5 w-5" />
@@ -341,11 +330,30 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Stale sheet sync banner */}
+      {sheet?.stale && (
+        <div role="status" className="border-b border-slate-200 bg-slate-100 px-4 py-2 text-xs text-slate-800">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold">Last synced {timeAgo(sheet.lastSyncAt)}. Check the sheet connection.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsTab('sheet');
+                setSection('settings');
+              }}
+              className="min-h-8 font-bold text-blue-700 underline"
+            >
+              Open Sheet
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 8:45 PM Closing Reminder Banner */}
       {closingSoon && data.activeVisits.length > 0 && (
         <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-bold text-amber-950">
           <AlertTriangle className="mr-1.5 inline h-4 w-4 text-amber-700" />
-          Shop closes at 9:00 PM — {data.activeVisits.length} active session(s) still checked in.
+          Shop closes at {closeHour > 12 ? closeHour - 12 : closeHour}:00 {closeHour >= 12 ? 'PM' : 'AM'} — {data.activeVisits.length} active session(s) still checked in.
         </div>
       )}
 
@@ -362,6 +370,7 @@ export const App: React.FC = () => {
             planSubs={data.planSubs}
             staffName={staffName}
             onRefresh={loadBootstrap}
+            duplicateCount={sheet?.duplicateCount ?? 0}
             onSaleCompleted={(sale) => {
               setLastSale(sale);
               loadBootstrap();
@@ -375,6 +384,8 @@ export const App: React.FC = () => {
             settings={data.settings}
             staffName={staffName}
             activeVisits={data.activeVisits}
+            inventory={inventory}
+            onInventoryChanged={loadInventory}
             onSaleCompleted={(sale) => {
               setLastSale(sale);
               loadBootstrap();
@@ -383,15 +394,26 @@ export const App: React.FC = () => {
           />
         )}
 
+        {section === 'room' && (
+          <RoomView
+            settings={data.settings}
+            staffName={staffName}
+            onSaleCompleted={(sale) => {
+              setLastSale(sale);
+              loadBootstrap();
+            }}
+          />
+        )}
+
         {section === 'ledger' && <LedgerView staffName={staffName} />}
 
         {section === 'settings' && (
           <SettingsView
+            key={settingsTab ?? 'settings'}
+            initialTab={settingsTab}
+            onSheetStatus={setSheet}
             settings={data.settings}
             products={data.products}
-            lanIps={data.lanIps}
-            port={data.port}
-            dataDir={data.dataDir}
             onRefresh={loadBootstrap}
             onOpenDeviceStudio={() => setDeviceStudio(true)}
             onOpenTutorial={() => setShowTutorial(true)}
@@ -401,10 +423,10 @@ export const App: React.FC = () => {
 
       {/* Tablet & Phone Fixed Bottom Navigation Bar */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 bg-nav px-3 py-2 shadow-[0_-4px_14px_rgba(45,22,6,0.2)] lg:hidden"
         aria-label="Mobile Navigation"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-2">
           {navItems.map((item) => {
             const active = section === item.id;
             return (
@@ -414,14 +436,14 @@ export const App: React.FC = () => {
                 onClick={() => setSection(item.id)}
                 className={`relative flex flex-col items-center justify-center rounded-xl py-2.5 px-1.5 transition ${
                   active
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#F2F2F0] text-[#8B3A00]'
+                    : 'text-[#FBF3EC]/85 hover:bg-white/10 hover:text-[#FBF3EC]'
                 }`}
               >
                 {item.badge !== undefined && item.badge > 0 && (
                   <span
                     className={`absolute right-1.5 top-1 rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums ${
-                      active ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'
+                      active ? 'bg-[#8B3A00] text-[#FBF3EC]' : 'bg-[#FBF3EC] text-[#8B3A00]'
                     }`}
                   >
                     {item.badge}

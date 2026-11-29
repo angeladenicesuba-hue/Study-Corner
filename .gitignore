@@ -11,9 +11,6 @@ src-tauri/gen/
 *.jks
 *.keystore
 
-# Runtime shop data (SQLite DB, WAL/SHM, uploads, CSV exports, backups)
-StudyCorner_Data/
-
 # Local AI tooling & personal agent configs
 .agent/
 .claude/

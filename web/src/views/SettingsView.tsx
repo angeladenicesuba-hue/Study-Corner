@@ -13,12 +13,18 @@ import {
   HelpCircle,
   RefreshCw,
   Download,
+  Sheet,
   Trash2,
+  ImagePlus,
 } from 'lucide-react';
 import { AppSettings, Product } from '@shared/types';
-import { api } from '../api';
+import { DEFAULT_WEEKLY_HOURS } from '@shared/billing';
+import { api, SheetStatus } from '../api';
+import { SheetView } from './SheetView';
+import { ProductThumb } from './FoodPosView';
+import { toProductThumbnail } from '../imageResize';
+import { RoomRatesCard } from './RoomView';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
-import { DataBackupSyncCard } from '../components/DataBackupSyncCard';
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -31,41 +37,46 @@ import {
 interface SettingsViewProps {
   settings: AppSettings;
   products: Product[];
-  lanIps: string[];
-  port: number;
-  dataDir: string;
   onRefresh: () => void;
   onOpenDeviceStudio?: () => void;
   onOpenTutorial?: () => void;
+  initialTab?: 'sheet';
+  onSheetStatus?: (s: SheetStatus) => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
   iced_coffee: 'Coffee',
   non_coffee: 'Non-Coffee',
   lunch_dinner: 'Meals',
+  retail: 'Retail',
   other: 'Other',
+};
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const HOUR_OPTIONS = Array.from({ length: 25 }, (_, h) => h);
+const formatHour = (h: number) => {
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${h % 24 < 12 ? 'AM' : 'PM'}`;
 };
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   products,
-  lanIps,
-  port,
-  dataDir,
   onRefresh,
   onOpenDeviceStudio,
   onOpenTutorial,
+  initialTab,
+  onSheetStatus,
 }) => {
-  const [tab, setTab] = useState<'menu_rates' | 'payments_display' | 'sync'>('menu_rates');
+  const [tab, setTab] = useState<'menu_rates' | 'payments_display' | 'sync' | 'sheet'>(initialTab ?? 'menu_rates');
   const [uiPrefs, setUiPrefs] = useState<UiPreferences>(() => loadUiPreferences());
   const [formSettings, setFormSettings] = useState<AppSettings>(settings);
   const [newProdName, setNewProdName] = useState('');
-  const [newProdCategory, setNewProdCategory] = useState<'iced_coffee' | 'non_coffee' | 'lunch_dinner'>('iced_coffee');
+  const [newProdCategory, setNewProdCategory] = useState<Product['category']>('iced_coffee');
   const [newProdPrice, setNewProdPrice] = useState('');
   const [banner, setBanner] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
-  const [confirmClearCache, setConfirmClearCache] = useState(false);
 
   useEffect(() => {
     setFormSettings(settings);
@@ -88,7 +99,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSaveRates = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated = await api.saveSettings(formSettings);
+    const updated = await api.saveSettings({
+      ...formSettings,
+      roomRates: settings.roomRates,
+      shortStayRules: [...formSettings.shortStayRules].sort((a, b) => a.upToMinutes - b.upToMinutes),
+    });
     setFormSettings(updated);
     setBanner('Rates and membership pricing saved.');
     onRefresh();
@@ -120,6 +135,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onRefresh();
   };
 
+  const handleProductPicture = async (p: Product, file: File | undefined) => {
+    if (!file) return;
+    try {
+      const imageUrl = await toProductThumbnail(file);
+      await api.saveProduct({ id: p.id, name: p.name, category: p.category, price: p.price, active: p.active, imageUrl });
+      setBanner(`Picture saved for ${p.name}.`);
+      onRefresh();
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleClearPicture = async (p: Product) => {
+    await api.saveProduct({ id: p.id, name: p.name, category: p.category, price: p.price, active: p.active, imageUrl: '' });
+    onRefresh();
+  };
+
+  const handleRemoveProduct = async (p: Product) => {
+    if (!window.confirm(`Remove ${p.name} from the menu? Past receipts keep it.`)) return;
+    await api.removeProduct(p.id);
+    setBanner(`${p.name} removed from the menu.`);
+    onRefresh();
+  };
+
   const handleUpdateProductPrice = async (p: Product, newPrice: number) => {
     if (isNaN(newPrice) || newPrice < 0) return;
     await api.saveProduct({
@@ -131,8 +170,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
     onRefresh();
   };
-
-  const offlineStats = api.getOfflineStats();
 
   const handleThemeChange = (theme: ThemeMode) => {
     const next = saveUiPreferences({ ...uiPrefs, theme });
@@ -183,6 +220,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              setTab('sheet');
+              setBanner('');
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+              tab === 'sheet' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Sheet className="h-3.5 w-3.5" />
+            <span>Sheet</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setTab('sync');
               setBanner('');
             }}
@@ -191,7 +242,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
-            <span>Sync & Backup</span>
+            <span>App Info</span>
           </button>
         </div>
       </div>
@@ -203,9 +254,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
+      {tab === 'sheet' && <SheetView onStatus={onSheetStatus} />}
+
       {/* Tab: QR & Display */}
       {tab === 'payments_display' && (
-        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-6">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-6">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Appearance & Readability</h2>
             <p className="text-xs text-slate-600">
@@ -293,7 +346,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 1: Food & Drinks Menu Editor */}
       {tab === 'menu_rates' && (
-        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Food & Drinks Menu</h2>
             <p className="text-xs text-slate-600">
@@ -322,12 +375,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <select
                 id="new-prod-cat"
                 value={newProdCategory}
-                onChange={(e) => setNewProdCategory(e.target.value as any)}
+                onChange={(e) => setNewProdCategory(e.target.value as Product['category'])}
                 className="mt-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
               >
                 <option value="iced_coffee">Coffee</option>
                 <option value="non_coffee">Non-Coffee</option>
                 <option value="lunch_dinner">Meals</option>
+                <option value="retail">Retail</option>
               </select>
             </div>
             <div>
@@ -353,17 +407,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="divide-y divide-slate-100">
             {products.map((p) => (
-              <div
-                key={p.id}
-                className={`flex items-center justify-between py-2.5 text-xs ${
-                  p.active ? '' : 'opacity-50'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="font-bold text-slate-900 text-sm">{p.name}</span>
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                    {CATEGORY_LABELS[p.category] || p.category}
-                  </span>
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <div className={`flex min-w-0 items-center gap-2.5 ${p.active ? '' : 'opacity-60'}`}>
+                  <label className="group relative cursor-pointer" title="Change picture">
+                    <ProductThumb product={p} size="sm" />
+                    <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                      <ImagePlus className="h-4 w-4" />
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      aria-label={`Picture for ${p.name}`}
+                      onChange={(e) => {
+                        handleProductPicture(p, e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {CATEGORY_LABELS[p.category] || p.category}
+                      </span>
+                      {p.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearPicture(p)}
+                          className="text-[11px] font-semibold text-slate-600 hover:underline"
+                        >
+                          Remove picture
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 tabular-nums">
                   <label className="sr-only" htmlFor={`price-${p.id}`}>
@@ -379,14 +457,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={Boolean(p.active)}
                     onClick={() => handleToggleProduct(p)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
                       p.active
-                        ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        : 'bg-blue-600 text-white'
+                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                        : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                     }`}
+                    title={p.active ? 'Tap to mark unavailable' : 'Tap to make available'}
                   >
-                    {p.active ? 'Hide' : 'Show'}
+                    {p.active ? 'Available' : 'Unavailable'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveProduct(p)}
+                    aria-label={`Remove ${p.name}`}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                  >
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               </div>
@@ -399,13 +488,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {tab === 'menu_rates' && (
         <form
           onSubmit={handleSaveRates}
-          className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-6"
+          className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-6"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-lg font-bold text-slate-900">Rates & Membership Pricing</h2>
               <p className="text-xs text-slate-600">
-                Adjust daily hourly tiers, multi-day study plans, and lifetime card fee.
+                Adjust business hours, short stays, hourly tiers, study plans, and lifetime card fee.
               </p>
             </div>
             <button
@@ -509,12 +598,138 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
           </div>
+
+          <div className="grid gap-6 md:grid-cols-2 tabular-nums border-t border-slate-100 pt-6">
+            {/* Business Hours */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">Business Hours</h3>
+              <div className="grid grid-cols-3 gap-2 text-xs font-semibold text-slate-600">
+                <span>Day</span>
+                <span>Opens</span>
+                <span>Closes</span>
+              </div>
+              {DAY_NAMES.map((day, idx) => {
+                const hours = formSettings.weeklyHours?.[idx] ?? DEFAULT_WEEKLY_HOURS[idx];
+                const setHours = (patch: Partial<{ open: number; close: number }>) => {
+                  const next = DAY_NAMES.map((_, i) => formSettings.weeklyHours?.[i] ?? DEFAULT_WEEKLY_HOURS[i]);
+                  next[idx] = { ...hours, ...patch };
+                  setFormSettings({ ...formSettings, weeklyHours: next });
+                };
+                return (
+                  <div key={day} className="grid grid-cols-3 items-center gap-2 text-xs">
+                    <span className="font-bold text-slate-800">{day}</span>
+                    <select
+                      aria-label={`${day} opening time`}
+                      value={hours.open}
+                      onChange={(e) => setHours({ open: Number(e.target.value) })}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-bold text-slate-900"
+                    >
+                      {HOUR_OPTIONS.filter((h) => h < 24).map((h) => (
+                        <option key={h} value={h}>{formatHour(h)}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`${day} closing time`}
+                      value={hours.close}
+                      onChange={(e) => setHours({ close: Number(e.target.value) })}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-bold text-slate-900"
+                    >
+                      {HOUR_OPTIONS.filter((h) => h > hours.open).map((h) => (
+                        <option key={h} value={h}>{formatHour(h)}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Short-stay Rules */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">Short Stays (₱)</h3>
+              <p className="text-xs text-slate-600">
+                Flat price when a stay is up to the given minutes. Longer stays use the hourly tiers.
+              </p>
+              <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-slate-600">
+                <span>Up to (min)</span>
+                <span>Walk-In</span>
+                <span className="text-amber-900">Member</span>
+                <span className="w-8" />
+              </div>
+              {(formSettings.shortStayRules ?? []).map((rule, idx) => {
+                const setRule = (patch: Partial<typeof rule>) => {
+                  const next = [...formSettings.shortStayRules];
+                  next[idx] = { ...rule, ...patch };
+                  setFormSettings({ ...formSettings, shortStayRules: next });
+                };
+                return (
+                  <div key={idx} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2 text-xs">
+                    <input
+                      type="number"
+                      min={1}
+                      aria-label={`Short stay ${idx + 1} up to minutes`}
+                      value={rule.upToMinutes}
+                      onChange={(e) => setRule({ upToMinutes: Number(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold text-slate-900"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`Short stay ${idx + 1} Walk-In rate`}
+                      value={rule.nonMember}
+                      onChange={(e) => setRule({ nonMember: Number(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold text-slate-900"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`Short stay ${idx + 1} Member rate`}
+                      value={rule.member}
+                      onChange={(e) => setRule({ member: Number(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-amber-300 bg-amber-50/40 px-2.5 py-1.5 font-bold text-amber-950"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Remove short stay ${idx + 1}`}
+                      onClick={() =>
+                        setFormSettings({
+                          ...formSettings,
+                          shortStayRules: formSettings.shortStayRules.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  const rules = formSettings.shortStayRules ?? [];
+                  const last = rules[rules.length - 1];
+                  setFormSettings({
+                    ...formSettings,
+                    shortStayRules: [
+                      ...rules,
+                      { upToMinutes: (last?.upToMinutes ?? 0) + 15, nonMember: last?.nonMember ?? 0, member: last?.member ?? 0 },
+                    ],
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Short Stay
+              </button>
+            </div>
+          </div>
         </form>
       )}
 
+      {tab === 'menu_rates' && <RoomRatesCard key={JSON.stringify(settings.roomRates)} settings={settings} onSaved={onRefresh} />}
+
       {/* Tab 3: QR Ph Image Uploader */}
       {tab === 'payments_display' && (
-        <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+        <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Payment QR Ph Code</h2>
             <p className="text-xs text-slate-600">
@@ -528,7 +743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               alt="Current QR Ph"
               className="h-52 w-52 rounded-xl border border-slate-200 bg-slate-50 object-contain p-2"
             />
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.2)] hover:bg-blue-700">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.2)] hover:bg-blue-700">
               <Upload className="h-4 w-4" />
               <span>Upload New QR Image (PNG / JPG)</span>
               <input type="file" accept="image/*" onChange={handleQrFileChange} className="hidden" />
@@ -537,45 +752,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* Tab 4: Sync, LAN & Backups */}
+      {/* Tab 4: App info & updates */}
       {tab === 'sync' && (
         <div className="mx-auto max-w-2xl space-y-5">
-          <DataBackupSyncCard onRefresh={onRefresh} onNotify={setBanner} />
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">LAN Hub, App Version & Device Tools</h2>
+              <h2 className="text-lg font-bold text-slate-900">App Version & Device Tools</h2>
               <p className="text-xs text-slate-600">
-                Connect tablets or phones over local Wi-Fi and manage app updates.
-              </p>
-            </div>
-
-            <div className="border-t border-slate-100 pt-4 space-y-1.5 text-xs">
-              <div className="font-bold text-slate-900">Tablet / Phone Wi-Fi Address</div>
-              {lanIps.length > 0 ? (
-                lanIps.map((ip) => (
-                  <div key={ip} className="font-mono text-sm font-bold text-blue-700">
-                    http://{ip}:{port}
-                  </div>
-                ))
-              ) : (
-                <div className="font-mono text-sm font-bold text-slate-800">http://localhost:{port}</div>
-              )}
-              <p className="text-slate-600">
-                Open this URL in Chrome or Safari on your tablet/phone and choose &quot;Add to Home Screen&quot;.
+                Manage app updates.
               </p>
             </div>
 
             <div className="border-t border-slate-100 pt-4 space-y-3 text-xs tabular-nums">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
-                <span>
-                  Pending Sync: <strong className="text-blue-700">{offlineStats.pendingSyncCount}</strong>
-                </span>
-                <span className="font-mono text-[11px] text-slate-600 break-all">
-                  Data Folder: {dataDir}
-                </span>
-              </div>
-
               {/* App Version & In-App APK Updater */}
               <div className="border-t border-slate-100 pt-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -649,34 +837,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 )}
 
-                {confirmClearCache ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => window.location.assign('/?clearCache=1')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Confirm Clear Cache</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearCache(false)}
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearCache(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                    <span>Clear Local Cache</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>

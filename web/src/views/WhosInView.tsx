@@ -24,12 +24,14 @@ import {
 import {
   computeElapsedMinutes,
   computeTimeCharge,
+  hoursForDate,
   formatPeso,
   isPlanActiveOnDate,
   isWithinOperatingHours,
 } from '@shared/billing';
-import { api } from '../api';
+import { api, StudentHit } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
+import { OtherItemPad } from '../components/OtherItemPad';
 
 interface WhosInViewProps {
   visits: Visit[];
@@ -55,7 +57,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   onSaleCompleted,
 }) => {
   const [nowIso, setNowIso] = useState<string>(() => new Date().toISOString());
-  const [foodDrawerVisitId, setFoodDrawerVisitId] = useState<number | null>(null);
+  const [foodDrawerVisitId, setFoodDrawerVisitId] = useState<string | null>(null);
   const [checkoutPreview, setCheckoutPreview] = useState<{
     visit: Visit;
     timeOutIso: string;
@@ -67,8 +69,8 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [isMember, setIsMember] = useState(false);
   const [memberCardNo, setMemberCardNo] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
-  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [showDetails, setShowDetails] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -81,17 +83,19 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const handleAddFood = async (visitId: number, productId: number) => {
+  const handleAddFood = async (visitId: string, productId: string) => {
     await api.addFoodToVisit(visitId, productId, 1);
     onRefresh();
   };
 
-  const handleRemoveFood = async (visitId: number, itemId: number) => {
+  const [otherPadVisit, setOtherPadVisit] = useState<Visit | null>(null);
+
+  const handleRemoveFood = async (visitId: string, itemId: string) => {
     await api.removeFoodFromVisit(visitId, itemId);
     onRefresh();
   };
 
-  const handleStartCheckout = async (visitId: number) => {
+  const handleStartCheckout = async (visitId: string) => {
     const preview = await api.previewCheckout(visitId);
     setCheckoutPreview({
       visit: preview.visit,
@@ -126,20 +130,29 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
 
   const now = new Date();
   const todayYmd = now.toISOString().slice(0, 10);
-  const withinHours = isWithinOperatingHours(now, settings.openHour, settings.closeHour);
-  const query = customerName.trim().toLowerCase();
-  const matchingCustomers =
-    showSuggestions && query.length > 0 && selectedCustomerId === null
-      ? customers
-          .filter(
-            (c) =>
-              c.name.toLowerCase().includes(query) ||
-              (c.memberCardNo && c.memberCardNo.toLowerCase().includes(query))
-          )
-          .slice(0, 6)
-      : [];
+  const todayHours = hoursForDate(settings, now);
+  const withinHours = isWithinOperatingHours(now, todayHours.open, todayHours.close);
+  const [matchingCustomers, setMatches] = useState<StudentHit[]>([]);
+  useEffect(() => {
+    const q = customerName.trim();
+    if (!showSuggestions || !q || selectedCustomerId !== null) {
+      setMatches([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      api.searchStudents(q, 6).then(
+        (r) => live && setMatches(r),
+        () => live && setMatches([])
+      );
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [customerName, showSuggestions, selectedCustomerId]);
 
-  const handleSelectCustomer = (c: Customer) => {
+  const handleSelectCustomer = (c: StudentHit) => {
     setSelectedCustomerId(c.id);
     setCustomerName(c.name);
     setIsMember(Boolean(c.isMember));
@@ -192,13 +205,13 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   const quickTimeInBar = (
     <form
       onSubmit={handleQuickTimeIn}
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-3"
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-3"
     >
       {!withinHours && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
           <span className="inline-flex items-center gap-1.5 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-            Outside hours ({settings.openHour}:00 AM – {settings.closeHour - 12}:00 PM)
+            Outside hours ({todayHours.open}:00 AM – {todayHours.close - 12}:00 PM)
           </span>
           <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
             <input
@@ -247,9 +260,11 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                   >
                     <div>
                       <div className="font-bold text-slate-900">{c.name}</div>
-                      {c.memberCardNo && (
-                        <div className="text-[11px] text-slate-600">Card: {c.memberCardNo}</div>
-                      )}
+                      <div className="text-[11px] text-slate-600">
+                        {[c.studentNo, c.phone, c.memberCardNo && `Card: ${c.memberCardNo}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {Boolean(c.isMember) && (
@@ -309,7 +324,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.2)] hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.2)] hover:bg-blue-700 disabled:opacity-50"
         >
           <Clock className="h-4 w-4" />
           <span>{submitting ? 'Starting...' : 'Time In'}</span>
@@ -365,7 +380,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     return (
       <div className="space-y-5">
         {quickTimeInBar}
-        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
             <Users className="h-6 w-6" />
           </div>
@@ -384,8 +399,8 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {visits.map((v) => {
-          const mins = computeElapsedMinutes(v.timeIn, nowIso, settings.closeHour);
-          const timeBill = computeTimeCharge(mins, Boolean(v.isMember), Boolean(v.planSubId), settings.tiers);
+          const mins = computeElapsedMinutes(v.timeIn, nowIso, hoursForDate(settings, new Date(v.timeIn)).close);
+          const timeBill = computeTimeCharge(mins, Boolean(v.isMember), Boolean(v.planSubId), settings.tiers, settings.shortStayRules);
           const foodTotal = v.foodItems.reduce((s, f) => s + f.amount, 0);
           const runningTotal = timeBill.amount + foodTotal;
           const isFoodOpen = foodDrawerVisitId === v.id;
@@ -393,7 +408,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
           return (
             <div
               key={v.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]"
             >
               <div>
                 {/* Customer Identity & Status Badges */}
@@ -474,6 +489,13 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                       </button>
                     </div>
                     <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+                      <button
+                        type="button"
+                        onClick={() => setOtherPadVisit(v)}
+                        className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:border-blue-600 hover:text-blue-700"
+                      >
+                        + Other item (any amount)
+                      </button>
                       {activeProducts.map((p) => (
                         <button
                           key={p.id}
@@ -528,6 +550,17 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
           qrPhImageUrl={settings.qrPhImageUrl}
           onCancel={() => setCheckoutPreview(null)}
           onConfirm={handleConfirmPayment}
+        />
+      )}
+
+      {otherPadVisit && (
+        <OtherItemPad
+          targetLabel={`${otherPadVisit.customerName}'s tab`}
+          onAdd={async (label, amount) => {
+            await api.addCustomItemToVisit(otherPadVisit.id, label, amount);
+            onRefresh();
+          }}
+          onClose={() => setOtherPadVisit(null)}
         />
       )}
     </div>

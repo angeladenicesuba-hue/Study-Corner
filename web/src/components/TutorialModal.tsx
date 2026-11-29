@@ -96,7 +96,8 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
     effectiveHours * 60,
     demoPassType === 'member',
     demoPassType === 'plan',
-    settings?.tiers
+    settings?.tiers,
+    settings?.shortStayRules
   );
 
   const foodTotal = SAMPLE_FOODS.reduce(
@@ -546,7 +547,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
                   <span className="tabular-nums">{formatPeso(combinedTotal)} PAID</span>
                 </div>
                 <div className="text-[11px] text-emerald-800">
-                  In the real app, this automatically saves to your SQLite Hub + Monthly CSV and opens the printable receipt modal.
+                  In the real app, this automatically saves to the local database and opens the printable receipt modal.
                 </div>
               </div>
             )}

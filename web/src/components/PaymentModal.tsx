@@ -367,7 +367,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleComplete}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.25)] hover:bg-blue-700 disabled:opacity-50 tabular-nums"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 disabled:opacity-50 tabular-nums"
           >
             <CheckCircle2 className="h-4 w-4" />
             {submitting ? 'Saving...' : `Confirm Payment (${formatPeso(total)})`}

@@ -1,3 +1,14 @@
+export interface DayHours {
+  open: number;
+  close: number;
+}
+
+export interface ShortStayRule {
+  upToMinutes: number;
+  nonMember: number;
+  member: number;
+}
+
 export interface RateTier {
   maxHours: number;
   label: string;
@@ -14,15 +25,40 @@ export interface PlanRate {
 }
 
 export interface Product {
-  id: number;
+  id: string;
   name: string;
-  category: 'iced_coffee' | 'non_coffee' | 'lunch_dinner' | 'other';
+  category: 'iced_coffee' | 'non_coffee' | 'lunch_dinner' | 'retail' | 'other';
   price: number;
   active: number;
+  imageUrl?: string | null;
+}
+
+export interface Material {
+  id: string;
+  name: string;
+  unit: string;
+  lowAt: number;
+  stock: number;
+  status: StockStatus;
+}
+
+export type StockStatus = 'ok' | 'low' | 'out';
+
+export interface MaterialUsage {
+  id: string;
+  productId: string;
+  materialId: string;
+  qty: number;
+}
+
+export interface InventoryData {
+  materials: Material[];
+  usage: MaterialUsage[];
+  productStatus: Record<string, StockStatus>;
 }
 
 export interface Customer {
-  id: number;
+  id: string;
   name: string;
   memberCardNo: string | null;
   isMember: number; // 1 or 0
@@ -31,8 +67,8 @@ export interface Customer {
 }
 
 export interface PlanSub {
-  id: number;
-  customerId: number;
+  id: string;
+  customerId: string;
   customerName: string;
   planType: 'weekly' | 'semi_month' | 'monthly';
   startDate: string; // YYYY-MM-DD
@@ -43,9 +79,9 @@ export interface PlanSub {
 }
 
 export interface VisitFoodItem {
-  id: number;
-  visitId: number;
-  productId: number;
+  id: string;
+  visitId: string;
+  productId: string;
   itemName: string;
   qty: number;
   unitPrice: number;
@@ -53,12 +89,12 @@ export interface VisitFoodItem {
 }
 
 export interface Visit {
-  id: number;
-  customerId: number | null;
+  id: string;
+  customerId: string | null;
   customerName: string;
   memberCardNo: string | null;
   isMember: number;
-  planSubId: number | null;
+  planSubId: string | null;
   timeIn: string;  // ISO string
   timeOut: string | null;
   status: 'active' | 'checked_out' | 'cancelled';
@@ -74,17 +110,18 @@ export interface PaymentInput {
 }
 
 export interface SaleLine {
-  id?: number;
-  saleId?: number;
-  type: 'time' | 'plan' | 'membership' | 'food';
+  id?: string;
+  saleId?: string;
+  type: 'time' | 'plan' | 'membership' | 'food' | 'room' | 'other';
   item: string;
   qty: number;
   unitPrice: number;
   amount: number;
+  productId?: string;
 }
 
 export interface SaleRecord {
-  id: number;
+  id: string;
   receiptNo: string;
   createdAt: string;
   staffName: string;
@@ -100,7 +137,7 @@ export interface SaleRecord {
 }
 
 export interface ExpenseRecord {
-  id: number;
+  id: string;
   createdAt: string;
   category: string;
   amount: number;
@@ -110,7 +147,7 @@ export interface ExpenseRecord {
 }
 
 export interface ShiftRecord {
-  id: number;
+  id: string;
   openedAt: string;
   closedAt: string | null;
   openedBy: string;
@@ -127,9 +164,81 @@ export interface AppSettings {
   address: string;
   openHour: number;
   closeHour: number;
+  weeklyHours: DayHours[];
+  shortStayRules: ShortStayRule[];
   membershipCardPrice: number;
   qrPhImageUrl: string;
   backupFolder: string;
   tiers: RateTier[];
   plans: PlanRate[];
+  roomRates: RoomRates;
+}
+
+export interface RoomTier {
+  minHours: number;
+  maxHours: number;
+  price: number;
+  includedPax: number;
+  extraPerPax: number;
+}
+
+export interface RoomRates {
+  tiers: RoomTier[];
+  maxPax: number;
+  extensionPerHour: number;
+  downpaymentPct: number;
+  refundPct: number;
+}
+
+export type RoomStatus = 'pending' | 'reserved' | 'in_use' | 'done' | 'cancelled';
+
+export interface RoomCharge {
+  id: string;
+  bookingId: string;
+  label: string;
+  amount: number;
+}
+
+export interface RoomBooking {
+  id: string;
+  customerName: string;
+  contact: string | null;
+  pax: number;
+  startAt: string; // YYYY-MM-DDTHH:mm, Manila time
+  endAt: string;
+  status: RoomStatus;
+  total: number;
+  downpayment: number;
+  paid: number;
+  notes: string | null;
+  createdAt: string;
+  extensionHours: number;
+  charges: RoomCharge[];
+  chargesTotal: number;
+  extensionFee: number;
+  grandTotal: number;
+  balance: number;
+  refundIfCancelled: number;
+}
+
+export interface RoomQuote {
+  hours: number;
+  tierMinHours: number;
+  tierMaxHours: number;
+  base: number;
+  includedPax: number;
+  extraPax: number;
+  extraPaxCharge: number;
+  total: number;
+  downpayment: number;
+}
+
+export interface RoomBookingInput {
+  id?: string;
+  customerName: string;
+  contact?: string;
+  pax: number;
+  startAt: string;
+  endAt: string;
+  notes?: string;
 }
