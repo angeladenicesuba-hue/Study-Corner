@@ -18,12 +18,12 @@ Success means staff can check students in and out, add food to tabs, and reconci
 
 ## Positioning
 
-A purpose-built, 100% offline-capable local Hub + PWA POS and ledger tailored specifically to Study Corner MNL's post-pay tiered hourly billing, automatic closing-time cap, lifetime membership tiers, and consecutive-day study plans—combining a local SQLite server (`server/`) with an automatic browser `localStorage` + Service Worker fallback and outbox sync (`web/src/offlineStore.ts`).
+A purpose-built, 100% offline-capable Tauri POS (Windows + Android) and ledger tailored specifically to Study Corner MNL's post-pay tiered hourly billing, automatic closing-time cap, lifetime membership tiers, and consecutive-day study plans—with a Rust core and SQLite database on each device, and Google Sheet sync (via Apps Script) to share data between devices.
 
 ## Operating Context
 
 - **Physical & Schedule Context:** Operated at `1943 Rd 5 Sta. Mesa / San Marcelino Ermita, Manila` during regular shop hours (`8:00 AM – 9:00 PM`). Free seating (no reservations) with complimentary coffee, tea, and drinking water.
-- **Multi-Device LAN & Offline Setup:** Runs on a main counter PC (SQLite Hub on port `8787` / Vite web UI) and is accessed over local Wi-Fi/LAN by staff tablets and phones, with full offline continuity if the network or hub drops.
+- **Multi-Device & Offline Setup:** Runs as a native app on the counter PC (Windows) and staff tablets/phones (Android). Each device has its own local SQLite database and keeps working offline; devices share data through a Google Sheet when internet is available.
 - **Closing Ritual:** At `8:45 PM`, staff receive a closing reminder banner if active study sessions remain open; at shift end, staff count physical drawer cash against expected cash, close the shift, and trigger automatic CSV/JSON backups.
 
 ## Capabilities and Constraints
@@ -58,7 +58,7 @@ A purpose-built, 100% offline-capable local Hub + PWA POS and ledger tailored sp
 
 - Official logo asset: `web/public/logo.png`
 - System guide and reference documentation: `Study_Corner_POS_Complete_Guide.html` and `Study_Corner_POS_Complete_Guide.pdf`
-- Seeded menu products, rate tiers, and plan packages in `shared/billing.ts` and `web/src/offlineStore.ts`
+- Seeded menu products, rate tiers, and plan packages in `shared/billing.ts`
 - No external customer testimonials, marketing copy, or third-party payment gateway integrations exist and must not be fabricated.
 
 ## Product Principles
@@ -66,4 +66,4 @@ A purpose-built, 100% offline-capable local Hub + PWA POS and ledger tailored sp
 1. **Clarity Over Density:** Surface only the primary task and decision needed right now; tuck secondary reference tables, helper prose, and administrative details behind progressive disclosure so staff are never overwhelmed.
 2. **Zero-Friction Counter Speed:** High-frequency front-desk actions (`Time In`, checking `Who's In`, adding a drink/meal to a tab, and `Time Out & Pay`) must require minimal taps and instant visual scanning.
 3. **Uncompromised Business & Billing Integrity:** Every UI simplification must preserve Study Corner's exact billing rules, rate tiers, plan coverage logic, menu catalog, and ledger/shift accounting.
-4. **Offline-First Reliability:** Staff must always be able to trust that check-ins, sales, and ledgers work seamlessly whether connected to the local SQLite hub or running in browser offline storage.
+4. **Offline-First Reliability:** Staff must always be able to trust that check-ins, sales, and ledgers work seamlessly with or without internet, using the device's local SQLite database and syncing to the Google Sheet when online.

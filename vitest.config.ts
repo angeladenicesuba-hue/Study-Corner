@@ -7,15 +7,7 @@ export default defineConfig({
       '@shared': path.resolve(__dirname, './shared'),
     },
   },
-  ssr: {
-    external: ['node:sqlite'],
-  },
   test: {
-    include: ['shared/**/*.test.ts', 'server/**/*.test.ts', 'web/**/*.test.ts'],
-    server: {
-      deps: {
-        external: [/^node:sqlite$/],
-      },
-    },
+    include: ['shared/**/*.test.ts', 'web/**/*.test.ts'],
   },
 });
