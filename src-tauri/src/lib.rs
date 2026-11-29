@@ -1,5 +1,8 @@
 pub mod billing;
+pub mod db;
+pub mod import;
 pub mod merge;
+pub mod model;
 pub mod search;
 pub mod students;
 
