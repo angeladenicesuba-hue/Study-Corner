@@ -100,7 +100,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 export const api = {
   getBootstrap: () => call<BootstrapData>('get_bootstrap'),
 
-  timeIn: (input: TimeInInput) => call<Visit>('time_in', { ...input }),
+  timeIn: (input: TimeInInput) => call<Visit>('time_in', { input }),
 
   addFoodToVisit: (visitId: string, productId: string, qty: number) =>
     call<Visit>('add_food_to_visit', { visitId, productId, qty }),
@@ -123,10 +123,10 @@ export const api = {
   getLedger: (period?: string) => call<LedgerResponse>('get_ledger', { period }),
 
   openShift: (openedBy: string, openingCash: number) =>
-    call<ShiftRecord>('open_shift', { input: { openedBy, openingCash } }),
+    call<ShiftRecord>('open_shift', { openedBy, openingCash }),
 
   closeShift: (closedBy: string, countedCash: number, notes?: string) =>
-    call<{ shift: ShiftRecord }>('close_shift', { input: { closedBy, countedCash, notes } }),
+    call<{ shift: ShiftRecord }>('close_shift', { closedBy, countedCash, notes }),
 
   saveProduct: (input: {
     id?: string;
