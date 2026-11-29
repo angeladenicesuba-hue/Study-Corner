@@ -175,7 +175,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       {/* Left: Sales & Expense Trend Bar Chart */}
-      <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col justify-between">
+      <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] flex flex-col justify-between">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-blue-600" />
@@ -290,7 +290,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
       </div>
 
       {/* Right: Revenue Mix & Payment Split */}
-      <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col justify-between space-y-5">
+      <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] flex flex-col justify-between space-y-5">
         {/* Revenue Mix Stacked Bar */}
         <div>
           <div className="flex items-center justify-between">

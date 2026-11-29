@@ -258,7 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab: QR & Display */}
       {tab === 'payments_display' && (
-        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-6">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-6">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Appearance & Readability</h2>
             <p className="text-xs text-slate-600">
@@ -346,7 +346,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 1: Food & Drinks Menu Editor */}
       {tab === 'menu_rates' && (
-        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Food & Drinks Menu</h2>
             <p className="text-xs text-slate-600">
@@ -488,7 +488,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {tab === 'menu_rates' && (
         <form
           onSubmit={handleSaveRates}
-          className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-6"
+          className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-6"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
@@ -729,7 +729,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 3: QR Ph Image Uploader */}
       {tab === 'payments_display' && (
-        <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+        <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Payment QR Ph Code</h2>
             <p className="text-xs text-slate-600">
@@ -743,7 +743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               alt="Current QR Ph"
               className="h-52 w-52 rounded-xl border border-slate-200 bg-slate-50 object-contain p-2"
             />
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.2)] hover:bg-blue-700">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.2)] hover:bg-blue-700">
               <Upload className="h-4 w-4" />
               <span>Upload New QR Image (PNG / JPG)</span>
               <input type="file" accept="image/*" onChange={handleQrFileChange} className="hidden" />
@@ -755,7 +755,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Tab 4: App info & updates */}
       {tab === 'sync' && (
         <div className="mx-auto max-w-2xl space-y-5">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
             <div>
               <h2 className="text-lg font-bold text-slate-900">App Version & Device Tools</h2>
               <p className="text-xs text-slate-600">

@@ -313,7 +313,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
       {activePanel === 'expense' && (
         <form
           onSubmit={handleAddExpense}
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-4"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-4"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-900">Record Shop Expense</h3>
@@ -404,7 +404,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
 
       {/* Collapsible Action Drawer: Shift Drawer Control */}
       {activePanel === 'shift' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-900">Shift & Cash Drawer</h3>
@@ -488,7 +488,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
 
       {/* Unified Financial Summary Strip (No Hero-Metric Card Grid) */}
       {data && (
-        <div className="grid grid-cols-2 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)] lg:grid-cols-4 lg:divide-y-0 lg:divide-x tabular-nums">
+        <div className="grid grid-cols-2 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(45,22,6,0.04)] lg:grid-cols-4 lg:divide-y-0 lg:divide-x tabular-nums">
           <div className="p-5">
             <div className="text-xs font-semibold text-slate-600">Gross Sales ({data.period})</div>
             <div className="mt-1 text-2xl font-extrabold text-slate-900">{formatPeso(data.grossSales)}</div>
@@ -541,7 +541,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
 
       {/* Transactions Log (Sales & Expenses Switcher) */}
       {!loading && data && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
               <button

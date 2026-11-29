@@ -4,6 +4,7 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { api } from './api';
 import { applyUiPreferences, loadUiPreferences } from './uiPrefs';
+import '@fontsource-variable/playfair-display';
 import './index.css';
 
 // One-time move of the old browser data into the Rust database.

@@ -22,15 +22,15 @@ A purpose-built, 100% offline-capable Tauri POS (Windows + Android) and ledger t
 
 ## Operating Context
 
-- **Physical & Schedule Context:** Operated at `1943 Rd 5 Sta. Mesa / San Marcelino Ermita, Manila` during regular shop hours (`8:00 AM – 9:00 PM`). Free seating (no reservations) with complimentary coffee, tea, and drinking water.
+- **Physical & Schedule Context:** Operated at `1943 Rd 5 Sta. Mesa / San Marcelino Ermita, Manila` during shop hours (`Mon–Fri 8:00 AM – 9:00 PM`, `Sat–Sun 8:00 AM – 8:00 PM`, editable per weekday). Free seating (no reservations) with complimentary coffee, tea, and drinking water.
 - **Multi-Device & Offline Setup:** Runs as a native app on the counter PC (Windows) and staff tablets/phones (Android). Each device has its own local SQLite database and keeps working offline; devices share data through a Google Sheet when internet is available.
 - **Closing Ritual:** At `8:45 PM`, staff receive a closing reminder banner if active study sessions remain open; at shift end, staff count physical drawer cash against expected cash, close the shift, and trigger automatic CSV/JSON backups.
 
 ## Capabilities and Constraints
 
 - **Post-Pay Hourly Billing Rules:**
-  - No grace period: any started hour counts as a full billable hour (minimum 1 hour).
-  - Effective checkout time is automatically capped at closing hour (`9:00 PM` same day) so a forgotten `Time Out` never overcharges a student past shop hours.
+  - Short stays (editable in Settings): up to 30 min free, 31–60 min ₱50, member or not. After 60 min, any started hour counts as a full billable hour.
+  - Effective checkout time is automatically capped at that day's closing hour so a forgotten `Time Out` never overcharges a student past shop hours.
   - Default Daily Rate Tiers (Non-Member / With Membership Card):
     - `1–2 hours`: ₱80 / ₱70
     - `3–5 hours`: ₱130 / ₱120
@@ -43,8 +43,11 @@ A purpose-built, 100% offline-capable Tauri POS (Windows + Android) and ledger t
     - `Semi-Month (15 Days)`: ₱1,700 Non-Member / ₱1,500 Member
     - `Monthly (30 Days)`: ₱2,500 Non-Member / ₱2,200 Member
 - **Food & Drinks Menu:**
-  - Categories: `Iced Coffee & Drinks` (`iced_coffee`), `Non-Coffee Iced Drinks` (`non_coffee`), and `Lunch & Dinner` (`lunch_dinner`).
-  - Items can be added either to an active student's running visit tab (`Who's In`) or sold standalone to walk-in customers (`Food POS`).
+  - Categories: `Iced Coffee & Drinks` (`iced_coffee`), `Non-Coffee Iced Drinks` (`non_coffee`), `Lunch & Dinner` (`lunch_dinner`), and `Retail` (`retail`, e.g. Pancit Canton, canned drinks).
+  - Items have optional pictures, can be marked Unavailable (shown greyed) or removed (past receipts keep them).
+  - Items can be added either to an active student's running visit tab (`Who's In`) or sold standalone to walk-in customers (`Food POS`). `Other item` adds any amount for something not on the menu.
+- **Stock:** staff list their own materials (cups, milk, noodles…) with a running-low level and set what each menu item uses; every sale deducts stock (never blocks), restocks can be recorded as a `Stock purchase` expense, and shelf counts correct the number.
+- **Meeting Room (max 10 pax):** 3–5 h ₱1,000, 6–10 h ₱1,500, 11–13 h ₱2,000 for up to 6 persons, +₱120/₱180/₱220 per extra person, +₱300 per extra hour, custom charges, 50% downpayment to reserve, 25% refundable on cancellation. All editable in Settings.
 - **Payments, Receipts & Ledger:**
   - Supports `Cash`, `Card`, and `QR Ph` (GCash / Maya / bank QR Ph with staff-replaceable QR image in `Settings`), including split payments and discounts.
   - Generates itemized receipts (`ReceiptModal`) and exports monthly CSVs (`sales`, `payments`, `expenses`) plus JSON backups.

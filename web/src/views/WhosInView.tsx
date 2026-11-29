@@ -205,7 +205,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   const quickTimeInBar = (
     <form
       onSubmit={handleQuickTimeIn}
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-3"
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-3"
     >
       {!withinHours && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
@@ -324,7 +324,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.2)] hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.2)] hover:bg-blue-700 disabled:opacity-50"
         >
           <Clock className="h-4 w-4" />
           <span>{submitting ? 'Starting...' : 'Time In'}</span>
@@ -380,7 +380,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     return (
       <div className="space-y-5">
         {quickTimeInBar}
-        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
             <Users className="h-6 w-6" />
           </div>
@@ -408,7 +408,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
           return (
             <div
               key={v.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]"
             >
               <div>
                 {/* Customer Identity & Status Badges */}

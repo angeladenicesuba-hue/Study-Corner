@@ -26,7 +26,7 @@ export function timeAgo(iso: string | null): string {
 }
 
 const card =
-  'mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-5';
+  'mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5';
 const inputCls =
   'mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200';
 const primaryBtn =

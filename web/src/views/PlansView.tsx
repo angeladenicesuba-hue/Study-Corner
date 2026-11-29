@@ -207,7 +207,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
       {/* Tab 1: Unified Enroll Plan / Sell Membership Card */}
       {tab === 'sell' && (
-        <div className="mx-auto max-w-lg space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+        <div className="mx-auto max-w-lg space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
           {/* 1-Tap Switch: Study Plan vs Membership Card */}
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
             <button
@@ -342,7 +342,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.25)] hover:bg-blue-700 tabular-nums"
+            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 tabular-nums"
           >
             Charge {formatPeso(planPrice)}
           </button>
@@ -404,7 +404,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(37,99,235,0.25)] hover:bg-blue-700 tabular-nums"
+            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 tabular-nums"
           >
             Activate Card ({formatPeso(settings.membershipCardPrice)})
           </button>
@@ -436,7 +436,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
           <div className="grid gap-6 md:grid-cols-2">
             {/* Study Plan Subscriptions */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
               <h2 className="text-base font-bold text-slate-900 mb-3">
                 Study Plans ({planSubs.length})
               </h2>
@@ -491,7 +491,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             </div>
 
             {/* Lifetime Members List */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
               <h2 className="text-base font-bold text-slate-900 mb-3">
                 Lifetime Members ({lifetimeMembers.length})
               </h2>

@@ -637,7 +637,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
         ))}
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
         {day ? (
           <div className="relative" style={{ height: rows.length * HOUR_PX }}>
             {rows.map((h, i) => (
@@ -663,7 +663,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedId(b.id)}
-                    className={`pointer-events-auto absolute inset-x-0 overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(15,23,42,0.06)] ${STATUS_BLOCK[b.status]}`}
+                    className={`pointer-events-auto absolute inset-x-0 overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
                     style={{ top: top + 1, height: height - 2 }}
                   >
                     <span className="block truncate font-bold">
@@ -747,7 +747,7 @@ export const RoomRatesCard: React.FC<{ settings: AppSettings; onSaved: () => voi
   return (
     <form
       onSubmit={save}
-      className="mx-auto mt-5 max-w-2xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
+      className="mx-auto mt-5 max-w-2xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)]"
     >
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>

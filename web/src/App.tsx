@@ -187,17 +187,17 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 pb-28 lg:pb-12">
       {/* Clean, Calm Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-30 bg-nav shadow-[0_2px_10px_rgba(45,22,6,0.18)]">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-4 py-3">
           {/* Brand & Sync Status */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <img
               src="/logo.webp"
               alt="Study Corner Logo"
-              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
+              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-[#FBF3EC] object-contain p-0.5"
             />
             <div className="flex items-center gap-2 min-w-0">
-              <span className="truncate text-base sm:text-xl font-bold tracking-tight text-slate-900">
+              <span className="truncate font-display text-lg sm:text-2xl font-semibold tracking-tight text-[#FBF3EC]">
                 {data.settings.shopName}
               </span>
               {sync && (
@@ -207,7 +207,7 @@ export const App: React.FC = () => {
                       ? `Last synced: ${sync.lastSyncAt ?? 'never'}`
                       : 'Not connected to sheet'
                   }
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-slate-700"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-[#FBF3EC]"
                 >
                   <span
                     className={`h-2.5 w-2.5 rounded-full ${
@@ -237,8 +237,8 @@ export const App: React.FC = () => {
                   onClick={() => setSection(item.id)}
                   className={`relative flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
                     active
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#F2F2F0] text-[#8B3A00]'
+                      : 'text-[#FBF3EC]/85 hover:bg-white/10 hover:text-[#FBF3EC]'
                   }`}
                 >
                   {item.icon}
@@ -246,7 +246,7 @@ export const App: React.FC = () => {
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
                       className={`ml-0.5 rounded-full px-1.5 py-0.2 text-xs font-bold tabular-nums ${
-                        active ? 'bg-white text-blue-700' : 'bg-blue-100 text-blue-800'
+                        active ? 'bg-[#8B3A00] text-[#FBF3EC]' : 'bg-[#FBF3EC] text-[#8B3A00]'
                       }`}
                     >
                       {item.badge}
@@ -259,7 +259,7 @@ export const App: React.FC = () => {
 
           {/* Compact Staff Indicator + Quick Guide + Top-Right Settings */}
           <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="staff-name-input" className="hidden md:inline text-sm font-medium text-slate-600">
+            <label htmlFor="staff-name-input" className="hidden md:inline text-sm font-medium text-[#FBF3EC]/80">
               Staff:
             </label>
             <input
@@ -268,14 +268,14 @@ export const App: React.FC = () => {
               value={staffName}
               onChange={(e) => setStaffName(e.target.value)}
               aria-label="Staff Name"
-              className="w-20 sm:w-28 rounded-xl border border-slate-300 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="w-20 sm:w-28 rounded-xl border border-white/25 bg-white/10 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#FBF3EC] focus:border-[#FBF3EC] focus:bg-white/15 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowTutorial(true)}
               title="Open Quick Guide"
               aria-label="Open Quick Guide"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-[#FBF3EC] hover:bg-white/20 transition"
             >
               <HelpCircle className="h-5 w-5" />
             </button>
@@ -290,8 +290,8 @@ export const App: React.FC = () => {
               aria-pressed={section === 'settings'}
               className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
                 section === 'settings'
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'border-[#F2F2F0] bg-[#F2F2F0] text-[#8B3A00]'
+                  : 'border-white/20 bg-white/10 text-[#FBF3EC] hover:bg-white/20'
               }`}
             >
               <Settings className="h-5 w-5" />
@@ -423,7 +423,7 @@ export const App: React.FC = () => {
 
       {/* Tablet & Phone Fixed Bottom Navigation Bar */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 bg-nav px-3 py-2 shadow-[0_-4px_14px_rgba(45,22,6,0.2)] lg:hidden"
         aria-label="Mobile Navigation"
       >
         <div className="mx-auto grid max-w-md grid-cols-4 gap-2">
@@ -436,14 +436,14 @@ export const App: React.FC = () => {
                 onClick={() => setSection(item.id)}
                 className={`relative flex flex-col items-center justify-center rounded-xl py-2.5 px-1.5 transition ${
                   active
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#F2F2F0] text-[#8B3A00]'
+                    : 'text-[#FBF3EC]/85 hover:bg-white/10 hover:text-[#FBF3EC]'
                 }`}
               >
                 {item.badge !== undefined && item.badge > 0 && (
                   <span
                     className={`absolute right-1.5 top-1 rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums ${
-                      active ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'
+                      active ? 'bg-[#8B3A00] text-[#FBF3EC]' : 'bg-[#FBF3EC] text-[#8B3A00]'
                     }`}
                   >
                     {item.badge}

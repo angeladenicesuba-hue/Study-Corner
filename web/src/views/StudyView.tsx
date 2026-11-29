@@ -77,7 +77,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
         <div
           role="tablist"
           aria-label="Study Desk Sections"
-          className="inline-flex flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
+          className="inline-flex flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-[0_1px_3px_rgba(45,22,6,0.04)]"
         >
           {tabs.map((tab) => {
             const active = subTab === tab.id;
