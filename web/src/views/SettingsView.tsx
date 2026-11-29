@@ -14,8 +14,10 @@ import {
   RefreshCw,
   Download,
   Sheet,
+  Trash2,
 } from 'lucide-react';
 import { AppSettings, Product } from '@shared/types';
+import { DEFAULT_WEEKLY_HOURS } from '@shared/billing';
 import { api, SheetStatus } from '../api';
 import { SheetView } from './SheetView';
 import { checkForAppUpdate, CURRENT_APP_BUILD, UpdateCheckResult } from '../updater';
@@ -43,6 +45,13 @@ const CATEGORY_LABELS: Record<string, string> = {
   non_coffee: 'Non-Coffee',
   lunch_dinner: 'Meals',
   other: 'Other',
+};
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const HOUR_OPTIONS = Array.from({ length: 25 }, (_, h) => h);
+const formatHour = (h: number) => {
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${h % 24 < 12 ? 'AM' : 'PM'}`;
 };
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -85,7 +94,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSaveRates = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated = await api.saveSettings(formSettings);
+    const updated = await api.saveSettings({
+      ...formSettings,
+      shortStayRules: [...formSettings.shortStayRules].sort((a, b) => a.upToMinutes - b.upToMinutes),
+    });
     setFormSettings(updated);
     setBanner('Rates and membership pricing saved.');
     onRefresh();
@@ -416,7 +428,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <h2 className="text-lg font-bold text-slate-900">Rates & Membership Pricing</h2>
               <p className="text-xs text-slate-600">
-                Adjust daily hourly tiers, multi-day study plans, and lifetime card fee.
+                Adjust business hours, short stays, hourly tiers, study plans, and lifetime card fee.
               </p>
             </div>
             <button
@@ -518,6 +530,130 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold text-slate-900"
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2 tabular-nums border-t border-slate-100 pt-6">
+            {/* Business Hours */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">Business Hours</h3>
+              <div className="grid grid-cols-3 gap-2 text-xs font-semibold text-slate-600">
+                <span>Day</span>
+                <span>Opens</span>
+                <span>Closes</span>
+              </div>
+              {DAY_NAMES.map((day, idx) => {
+                const hours = formSettings.weeklyHours?.[idx] ?? DEFAULT_WEEKLY_HOURS[idx];
+                const setHours = (patch: Partial<{ open: number; close: number }>) => {
+                  const next = DAY_NAMES.map((_, i) => formSettings.weeklyHours?.[i] ?? DEFAULT_WEEKLY_HOURS[i]);
+                  next[idx] = { ...hours, ...patch };
+                  setFormSettings({ ...formSettings, weeklyHours: next });
+                };
+                return (
+                  <div key={day} className="grid grid-cols-3 items-center gap-2 text-xs">
+                    <span className="font-bold text-slate-800">{day}</span>
+                    <select
+                      aria-label={`${day} opening time`}
+                      value={hours.open}
+                      onChange={(e) => setHours({ open: Number(e.target.value) })}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-bold text-slate-900"
+                    >
+                      {HOUR_OPTIONS.filter((h) => h < 24).map((h) => (
+                        <option key={h} value={h}>{formatHour(h)}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`${day} closing time`}
+                      value={hours.close}
+                      onChange={(e) => setHours({ close: Number(e.target.value) })}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-bold text-slate-900"
+                    >
+                      {HOUR_OPTIONS.filter((h) => h > hours.open).map((h) => (
+                        <option key={h} value={h}>{formatHour(h)}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Short-stay Rules */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">Short Stays (₱)</h3>
+              <p className="text-xs text-slate-600">
+                Flat price when a stay is up to the given minutes. Longer stays use the hourly tiers.
+              </p>
+              <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-slate-600">
+                <span>Up to (min)</span>
+                <span>Walk-In</span>
+                <span className="text-amber-900">Member</span>
+                <span className="w-8" />
+              </div>
+              {(formSettings.shortStayRules ?? []).map((rule, idx) => {
+                const setRule = (patch: Partial<typeof rule>) => {
+                  const next = [...formSettings.shortStayRules];
+                  next[idx] = { ...rule, ...patch };
+                  setFormSettings({ ...formSettings, shortStayRules: next });
+                };
+                return (
+                  <div key={idx} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2 text-xs">
+                    <input
+                      type="number"
+                      min={1}
+                      aria-label={`Short stay ${idx + 1} up to minutes`}
+                      value={rule.upToMinutes}
+                      onChange={(e) => setRule({ upToMinutes: Number(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold text-slate-900"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`Short stay ${idx + 1} Walk-In rate`}
+                      value={rule.nonMember}
+                      onChange={(e) => setRule({ nonMember: Number(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold text-slate-900"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`Short stay ${idx + 1} Member rate`}
+                      value={rule.member}
+                      onChange={(e) => setRule({ member: Number(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-amber-300 bg-amber-50/40 px-2.5 py-1.5 font-bold text-amber-950"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Remove short stay ${idx + 1}`}
+                      onClick={() =>
+                        setFormSettings({
+                          ...formSettings,
+                          shortStayRules: formSettings.shortStayRules.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  const rules = formSettings.shortStayRules ?? [];
+                  const last = rules[rules.length - 1];
+                  setFormSettings({
+                    ...formSettings,
+                    shortStayRules: [
+                      ...rules,
+                      { upToMinutes: (last?.upToMinutes ?? 0) + 15, nonMember: last?.nonMember ?? 0, member: last?.member ?? 0 },
+                    ],
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Short Stay
+              </button>
             </div>
           </div>
         </form>

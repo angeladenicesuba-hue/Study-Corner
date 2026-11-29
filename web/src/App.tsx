@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { SaleRecord } from '@shared/types';
-import { isClosingSoon } from '@shared/billing';
+import { hoursForDate, isClosingSoon } from '@shared/billing';
 import { api, BootstrapData, SheetStatus, SyncStatus } from './api';
 import { timeAgo } from './views/SheetView';
 import { AppVersionInfo, checkForAppUpdate } from './updater';
@@ -169,7 +169,8 @@ export const App: React.FC = () => {
     },
   ];
 
-  const closingSoon = isClosingSoon(new Date(), data.settings.closeHour);
+  const closeHour = hoursForDate(data.settings, new Date()).close;
+  const closingSoon = isClosingSoon(new Date(), closeHour);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28 lg:pb-12">
@@ -340,7 +341,7 @@ export const App: React.FC = () => {
       {closingSoon && data.activeVisits.length > 0 && (
         <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-bold text-amber-950">
           <AlertTriangle className="mr-1.5 inline h-4 w-4 text-amber-700" />
-          Shop closes at 9:00 PM — {data.activeVisits.length} active session(s) still checked in.
+          Shop closes at {closeHour > 12 ? closeHour - 12 : closeHour}:00 {closeHour >= 12 ? 'PM' : 'AM'} — {data.activeVisits.length} active session(s) still checked in.
         </div>
       )}
 

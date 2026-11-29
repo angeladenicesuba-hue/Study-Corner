@@ -221,6 +221,8 @@ pub fn default_app_settings() -> AppSettings {
         address: "1943 Rd 5 Sta. Mesa / San Marcelino Ermita, Manila".into(),
         open_hour: 8,
         close_hour: 21,
+        weekly_hours: crate::billing::default_weekly_hours(),
+        short_stay_rules: crate::billing::default_short_stay_rules(),
         membership_card_price: 100,
         qr_ph_image_url: String::new(),
         backup_folder: String::new(),
@@ -491,7 +493,7 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<()> {
     put(conn, "settings", &serde_json::json!({ "id": key, "value": value })).map(|_| ())
 }
 
-const JSON_SETTINGS: &[&str] = &["openHour", "closeHour", "membershipCardPrice", "tiers", "plans"];
+const JSON_SETTINGS: &[&str] = &["openHour", "closeHour", "weeklyHours", "shortStayRules", "membershipCardPrice", "tiers", "plans"];
 
 fn settings_to_kv(s: &AppSettings) -> Result<Vec<(String, String)>> {
     let Value::Object(m) = serde_json::to_value(s)? else { return Err("settings not an object".into()) };
@@ -510,7 +512,8 @@ pub fn get_app_settings(conn: &Connection) -> Result<AppSettings> {
     let Value::Object(mut m) = serde_json::to_value(default_app_settings())? else {
         return Err("settings not an object".into());
     };
-    for row in list(conn, "settings")? {
+    let rows = list(conn, "settings")?;
+    for row in &rows {
         let (Some(key), Some(text)) = (row["id"].as_str(), row["value"].as_str()) else { continue };
         let v = if JSON_SETTINGS.contains(&key) {
             serde_json::from_str(text)?
@@ -518,6 +521,13 @@ pub fn get_app_settings(conn: &Connection) -> Result<AppSettings> {
             Value::String(text.into())
         };
         m.insert(key.into(), v);
+    }
+    // Older data: a customised openHour/closeHour applies to every day until weeklyHours is saved.
+    if !rows.iter().any(|r| r["id"] == "weeklyHours") {
+        let (open, close) = (m["openHour"].clone(), m["closeHour"].clone());
+        if (open, close) != (8.into(), 21.into()) {
+            m.insert("weeklyHours".into(), Value::Array(vec![serde_json::json!({ "open": m["openHour"], "close": m["closeHour"] }); 7]));
+        }
     }
     Ok(serde_json::from_value(Value::Object(m))?)
 }
@@ -542,6 +552,17 @@ mod tests {
 
     fn db() -> Connection {
         open_in_memory().unwrap()
+    }
+
+    #[test]
+    fn legacy_open_close_hours_fill_every_day() {
+        let c = db();
+        c.execute("DELETE FROM settings WHERE id = 'weeklyHours'", []).unwrap();
+        set_setting(&c, "closeHour", "22").unwrap();
+        let s = get_app_settings(&c).unwrap();
+        assert!(s.weekly_hours.iter().all(|d| d.open == 8 && d.close == 22), "{:?}", s.weekly_hours);
+        set_setting(&c, "weeklyHours", "[{\"open\":9,\"close\":18},{\"open\":9,\"close\":18},{\"open\":9,\"close\":18},{\"open\":9,\"close\":18},{\"open\":9,\"close\":18},{\"open\":9,\"close\":18},{\"open\":9,\"close\":18}]").unwrap();
+        assert_eq!(get_app_settings(&c).unwrap().weekly_hours[3].close, 18);
     }
 
     #[test]

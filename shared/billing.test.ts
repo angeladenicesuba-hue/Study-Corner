@@ -6,6 +6,9 @@ import {
   computePlanEndDate,
   isPlanActiveOnDate,
   isWithinOperatingHours,
+  isClosingSoon,
+  hoursForDate,
+  DEFAULT_WEEKLY_HOURS,
 } from './billing';
 
 describe('Study Corner Billing Rules (Feb 2, 2026 Price List)', () => {
@@ -69,5 +72,60 @@ describe('Study Corner Billing Rules (Feb 2, 2026 Price List)', () => {
     expect(isPlanActiveOnDate(sub, '2026-11-01')).toBe(true);
     expect(isPlanActiveOnDate(sub, '2026-11-07')).toBe(true);
     expect(isPlanActiveOnDate(sub, '2026-11-08')).toBe(false);
+  });
+});
+
+describe('Short stays', () => {
+  const amount = (m: number, member = false) => computeTimeCharge(m, member).amount;
+
+  it('is free up to 30 minutes and 50 up to 60 minutes, same for members', () => {
+    expect([0, 1, 30].map((m) => amount(m))).toEqual([0, 0, 0]);
+    expect([31, 45, 60].map((m) => amount(m))).toEqual([50, 50, 50]);
+    expect([30, 45].map((m) => amount(m, true))).toEqual([0, 50]);
+  });
+
+  it('falls back to hourly tiers after 60 minutes', () => {
+    expect(amount(61)).toBe(80);
+    expect(amount(61, true)).toBe(70);
+    expect(computeTimeCharge(61, false).hours).toBe(2);
+  });
+
+  it('keeps plans at 0', () => {
+    expect(computeTimeCharge(45, false, true).amount).toBe(0);
+  });
+
+  it('follows edited rules and ignores them when empty', () => {
+    const rules = [{ upToMinutes: 20, nonMember: 15, member: 10 }];
+    expect(computeTimeCharge(20, true, false, undefined, rules).amount).toBe(10);
+    expect(computeTimeCharge(21, false, false, undefined, rules).amount).toBe(80);
+    expect(computeTimeCharge(10, false, false, undefined, []).amount).toBe(80);
+  });
+});
+
+describe('Per-weekday hours', () => {
+  const settings = { weeklyHours: DEFAULT_WEEKLY_HOURS, openHour: 8, closeHour: 21 };
+  const sat = new Date('2026-11-14T12:00:00');
+  const fri = new Date('2026-11-13T12:00:00');
+
+  it('closes at 8 PM on weekends and 9 PM on weekdays', () => {
+    expect(hoursForDate(settings, sat).close).toBe(20);
+    expect(hoursForDate(settings, new Date('2026-11-15T12:00:00')).close).toBe(20);
+    expect(hoursForDate(settings, fri).close).toBe(21);
+  });
+
+  it('caps a forgotten time-out at that day closing time', () => {
+    const out = '2026-11-14T23:00:00';
+    expect(computeElapsedMinutes('2026-11-14T19:00:00', out, hoursForDate(settings, sat).close)).toBe(60);
+    expect(computeElapsedMinutes('2026-11-13T19:00:00', '2026-11-13T23:00:00', hoursForDate(settings, fri).close)).toBe(120);
+  });
+
+  it('flags closing soon and operating hours by the day hours', () => {
+    expect(isClosingSoon(new Date('2026-11-14T19:45:00'), 20)).toBe(true);
+    expect(isClosingSoon(new Date('2026-11-13T19:45:00'), 21)).toBe(false);
+    expect(isWithinOperatingHours(new Date('2026-11-14T20:00:00'), 8, 20)).toBe(false);
+  });
+
+  it('falls back to openHour/closeHour without weeklyHours', () => {
+    expect(hoursForDate({ openHour: 9, closeHour: 18 }, sat)).toEqual({ open: 9, close: 18 });
   });
 });

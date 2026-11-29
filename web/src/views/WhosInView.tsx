@@ -24,6 +24,7 @@ import {
 import {
   computeElapsedMinutes,
   computeTimeCharge,
+  hoursForDate,
   formatPeso,
   isPlanActiveOnDate,
   isWithinOperatingHours,
@@ -126,7 +127,8 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
 
   const now = new Date();
   const todayYmd = now.toISOString().slice(0, 10);
-  const withinHours = isWithinOperatingHours(now, settings.openHour, settings.closeHour);
+  const todayHours = hoursForDate(settings, now);
+  const withinHours = isWithinOperatingHours(now, todayHours.open, todayHours.close);
   const [matchingCustomers, setMatches] = useState<StudentHit[]>([]);
   useEffect(() => {
     const q = customerName.trim();
@@ -206,7 +208,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
           <span className="inline-flex items-center gap-1.5 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-            Outside hours ({settings.openHour}:00 AM – {settings.closeHour - 12}:00 PM)
+            Outside hours ({todayHours.open}:00 AM – {todayHours.close - 12}:00 PM)
           </span>
           <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
             <input
@@ -394,8 +396,8 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {visits.map((v) => {
-          const mins = computeElapsedMinutes(v.timeIn, nowIso, settings.closeHour);
-          const timeBill = computeTimeCharge(mins, Boolean(v.isMember), Boolean(v.planSubId), settings.tiers);
+          const mins = computeElapsedMinutes(v.timeIn, nowIso, hoursForDate(settings, new Date(v.timeIn)).close);
+          const timeBill = computeTimeCharge(mins, Boolean(v.isMember), Boolean(v.planSubId), settings.tiers, settings.shortStayRules);
           const foodTotal = v.foodItems.reduce((s, f) => s + f.amount, 0);
           const runningTotal = timeBill.amount + foodTotal;
           const isFoodOpen = foodDrawerVisitId === v.id;

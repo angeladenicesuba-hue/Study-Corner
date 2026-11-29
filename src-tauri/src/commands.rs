@@ -170,12 +170,13 @@ pub struct TimeInInput {
 
 pub fn op_time_in(conn: &Connection, now: &str, input: TimeInInput) -> Result<Value> {
     let settings = db::get_app_settings(conn)?;
+    let hours = billing::day_hours(&settings.weekly_hours, now)?;
     if !input.allow_outside_hours.unwrap_or(false)
-        && !billing::is_within_operating_hours(now, settings.open_hour, settings.close_hour)?
+        && !billing::is_within_operating_hours(now, hours.open, hours.close)?
     {
         return Err(format!(
-            "Shop operating hours are {}:00 to {}:00. Use override if needed.",
-            settings.open_hour, settings.close_hour
+            "Shop operating hours today are {}:00 to {}:00. Use override if needed.",
+            hours.open, hours.close
         )
         .into());
     }
@@ -259,10 +260,11 @@ pub fn op_preview_checkout(conn: &Connection, now: &str, visit_id: &str) -> Resu
     let preview = billing::preview_checkout(
         &s(&visit, "timeIn"),
         now,
-        settings.close_hour,
+        &settings.weekly_hours,
         i(&visit, "isMember") != 0,
         visit["planSubId"].is_string(),
         &tiers,
+        &settings.short_stay_rules,
         &food,
     )?;
     let mut out = serde_json::to_value(preview)?;

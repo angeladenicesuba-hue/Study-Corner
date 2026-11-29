@@ -14,6 +14,7 @@ import {
   formatPeso,
   isPlanActiveOnDate,
   isWithinOperatingHours,
+  hoursForDate,
 } from '@shared/billing';
 import { api } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
@@ -136,7 +137,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   const lifetimeMembers = customers.filter((c) => Boolean(c.isMember));
-  const withinHours = isWithinOperatingHours(new Date(), settings.openHour, settings.closeHour);
+  const todayHours = hoursForDate(settings, new Date());
+  const withinHours = isWithinOperatingHours(new Date(), todayHours.open, todayHours.close);
 
   const handleQuickTimeInFromDirectory = async (opts: {
     key: string;

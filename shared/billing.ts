@@ -1,4 +1,4 @@
-import { RateTier, PlanRate, PlanSub } from './types';
+import { RateTier, PlanRate, PlanSub, DayHours, ShortStayRule } from './types';
 
 export const DEFAULT_TIERS: RateTier[] = [
   { maxHours: 2,  label: '1-2 hours',   nonMember: 80,  member: 70  },
@@ -15,6 +15,29 @@ export const DEFAULT_PLANS: PlanRate[] = [
 
 export const DEFAULT_OPEN_HOUR = 8;   // 8:00 AM
 export const DEFAULT_CLOSE_HOUR = 21; // 9:00 PM
+
+/** Index 0 = Sunday ... 6 = Saturday. */
+export const DEFAULT_WEEKLY_HOURS: DayHours[] = [0, 1, 2, 3, 4, 5, 6].map((d) => ({
+  open: DEFAULT_OPEN_HOUR,
+  close: d === 0 || d === 6 ? 20 : DEFAULT_CLOSE_HOUR,
+}));
+
+export const DEFAULT_SHORT_STAY_RULES: ShortStayRule[] = [
+  { upToMinutes: 30, nonMember: 0, member: 0 },
+  { upToMinutes: 60, nonMember: 50, member: 50 },
+];
+
+/**
+ * Hours for the weekday of `date`. Older settings without weeklyHours
+ * fall back to openHour/closeHour for every day.
+ */
+export function hoursForDate(
+  settings: { weeklyHours?: DayHours[]; openHour: number; closeHour: number },
+  date: Date
+): DayHours {
+  const day = settings.weeklyHours?.[date.getDay()];
+  return day ?? { open: settings.openHour, close: settings.closeHour };
+}
 
 /**
  * No grace period: any started hour counts as a full hour.
@@ -60,8 +83,23 @@ export function computeTimeCharge(
   minutes: number,
   isMember: boolean,
   hasActivePlan: boolean = false,
-  tiers: RateTier[] = DEFAULT_TIERS
+  tiers: RateTier[] = DEFAULT_TIERS,
+  shortStays: ShortStayRule[] = DEFAULT_SHORT_STAY_RULES
 ): { amount: number; hours: number; tierLabel: string } {
+  const rule = [...shortStays]
+    .sort((a, b) => a.upToMinutes - b.upToMinutes)
+    .find((r) => minutes <= r.upToMinutes);
+  if (rule) {
+    const hours = billableHours(minutes);
+    if (hasActivePlan) {
+      return { amount: 0, hours, tierLabel: `Covered by Plan (${hours}h stayed)` };
+    }
+    return {
+      amount: isMember ? rule.member : rule.nonMember,
+      hours,
+      tierLabel: `Up to ${rule.upToMinutes} min (${isMember ? 'Member' : 'Non-Member'})`,
+    };
+  }
   const { tier, hours } = selectTier(minutes, tiers);
   if (hasActivePlan) {
     return {

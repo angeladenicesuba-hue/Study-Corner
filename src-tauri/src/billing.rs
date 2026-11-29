@@ -1,8 +1,42 @@
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Datelike};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_OPEN_HOUR: i64 = 8;
 pub const DEFAULT_CLOSE_HOUR: i64 = 21;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DayHours {
+    pub open: i64,
+    pub close: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortStayRule {
+    pub up_to_minutes: i64,
+    pub non_member: i64,
+    pub member: i64,
+}
+
+/// Index 0 = Sunday ... 6 = Saturday.
+pub fn default_weekly_hours() -> Vec<DayHours> {
+    (0..7)
+        .map(|d| DayHours { open: DEFAULT_OPEN_HOUR, close: if d == 0 || d == 6 { 20 } else { DEFAULT_CLOSE_HOUR } })
+        .collect()
+}
+
+pub fn default_short_stay_rules() -> Vec<ShortStayRule> {
+    vec![
+        ShortStayRule { up_to_minutes: 30, non_member: 0, member: 0 },
+        ShortStayRule { up_to_minutes: 60, non_member: 50, member: 50 },
+    ]
+}
+
+/// Hours for the Manila weekday of `iso`; malformed `weekly` falls back to the defaults.
+pub fn day_hours(weekly: &[DayHours], iso: &str) -> Result<DayHours, String> {
+    let day = manila_local(iso)?.weekday().num_days_from_sunday() as usize;
+    Ok(*weekly.get(day).unwrap_or(&default_weekly_hours()[day]))
+}
 
 const MANILA_OFFSET_SECS: i32 = 8 * 3600;
 
@@ -147,7 +181,18 @@ pub fn compute_time_charge(
     is_member: bool,
     has_active_plan: bool,
     tiers: &[RateTier],
+    short_stays: &[ShortStayRule],
 ) -> Result<TimeCharge, String> {
+    let mut rules = short_stays.to_vec();
+    rules.sort_by_key(|r| r.up_to_minutes);
+    if let Some(rule) = rules.iter().find(|r| minutes <= r.up_to_minutes) {
+        let hours = billable_hours(minutes);
+        if has_active_plan {
+            return Ok(TimeCharge { amount: 0, hours, tier_label: format!("Covered by Plan ({hours}h stayed)") });
+        }
+        let (amount, who) = if is_member { (rule.member, "Member") } else { (rule.non_member, "Non-Member") };
+        return Ok(TimeCharge { amount, hours, tier_label: format!("Up to {} min ({who})", rule.up_to_minutes) });
+    }
     let (tier, hours) = select_tier(minutes, tiers)?;
     if has_active_plan {
         return Ok(TimeCharge {
@@ -164,18 +209,21 @@ pub fn compute_time_charge(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Bill for an active visit: one time line followed by the food lines.
 pub fn preview_checkout(
     time_in_iso: &str,
     time_out_iso: &str,
-    close_hour: i64,
+    weekly: &[DayHours],
     is_member: bool,
     has_plan: bool,
     tiers: &[RateTier],
+    short_stays: &[ShortStayRule],
     food_lines: &[SaleLine],
 ) -> Result<CheckoutPreview, String> {
+    let close_hour = day_hours(weekly, time_in_iso)?.close;
     let minutes_stayed = compute_elapsed_minutes(time_in_iso, time_out_iso, close_hour)?;
-    let bill = compute_time_charge(minutes_stayed, is_member, has_plan, tiers)?;
+    let bill = compute_time_charge(minutes_stayed, is_member, has_plan, tiers, short_stays)?;
     let mut lines = vec![SaleLine {
         line_type: "time".into(),
         item: format!("Study Time - {}", bill.tier_label),
@@ -243,7 +291,7 @@ mod tests {
     use super::*;
 
     fn charge(minutes: i64, member: bool, plan: bool) -> TimeCharge {
-        compute_time_charge(minutes, member, plan, &default_tiers()).unwrap()
+        compute_time_charge(minutes, member, plan, &default_tiers(), &[]).unwrap()
     }
 
     fn food(item: &str, qty: i64, unit: i64) -> SaleLine {
@@ -296,8 +344,8 @@ mod tests {
     fn unsorted_tiers_are_sorted() {
         let mut tiers = default_tiers();
         tiers.reverse();
-        assert_eq!(compute_time_charge(121, false, false, &tiers).unwrap().amount, 130);
-        assert!(compute_time_charge(60, false, false, &[]).is_err());
+        assert_eq!(compute_time_charge(121, false, false, &tiers, &[]).unwrap().amount, 130);
+        assert!(compute_time_charge(60, false, false, &[], &[]).is_err());
     }
 
     #[test]
@@ -402,7 +450,7 @@ mod tests {
         let p = preview_checkout(
             "2026-11-11T10:00:00.000+08:00",
             "2026-11-11T12:15:00.000+08:00",
-            21, false, false, &default_tiers(),
+            &default_weekly_hours(), false, false, &default_tiers(), &[],
             &[food("Iced Latte", 2, 80)],
         )
         .unwrap();
@@ -416,9 +464,9 @@ mod tests {
     #[test]
     fn member_and_plan_preview() {
         let t = default_tiers();
-        let m = preview_checkout("2026-11-11T09:00:00.000+08:00", "2026-11-11T10:30:00.000+08:00", 21, true, false, &t, &[]).unwrap();
+        let m = preview_checkout("2026-11-11T09:00:00.000+08:00", "2026-11-11T10:30:00.000+08:00", &default_weekly_hours(), true, false, &t, &[], &[]).unwrap();
         assert_eq!(m.time_charge, 70);
-        let p = preview_checkout("2026-11-11T09:00:00.000+08:00", "2026-11-11T10:30:00.000+08:00", 21, true, true, &t, &[food("Tea", 1, 60)]).unwrap();
+        let p = preview_checkout("2026-11-11T09:00:00.000+08:00", "2026-11-11T10:30:00.000+08:00", &default_weekly_hours(), true, true, &t, &[], &[food("Tea", 1, 60)]).unwrap();
         assert_eq!((p.time_charge, p.subtotal), (0, 60));
         assert_eq!(p.lines[0].item, "Study Time - Covered by Plan (2h stayed)");
     }
@@ -449,5 +497,52 @@ mod tests {
         let plan: PlanRate =
             serde_json::from_str(r#"{"type":"weekly","label":"W","days":7,"nonMember":1,"member":1}"#).unwrap();
         assert_eq!(plan.plan_type, "weekly");
+    }
+
+    fn short(minutes: i64, member: bool, plan: bool) -> i64 {
+        compute_time_charge(minutes, member, plan, &default_tiers(), &default_short_stay_rules()).unwrap().amount
+    }
+
+    #[test]
+    fn short_stay_defaults() {
+        for (min, amount) in [(0, 0), (1, 0), (30, 0), (31, 50), (45, 50), (60, 50), (61, 80)] {
+            assert_eq!(short(min, false, false), amount, "{min} non-member");
+        }
+        assert_eq!(short(30, true, false), 0);
+        assert_eq!(short(45, true, false), 50);
+        assert_eq!(short(61, true, false), 70);
+        assert_eq!(short(45, true, true), 0);
+        let c = compute_time_charge(45, false, false, &default_tiers(), &default_short_stay_rules()).unwrap();
+        assert_eq!(c.tier_label, "Up to 60 min (Non-Member)");
+    }
+
+    #[test]
+    fn short_stay_rules_are_editable() {
+        let rules = vec![
+            ShortStayRule { up_to_minutes: 45, non_member: 40, member: 30 },
+            ShortStayRule { up_to_minutes: 15, non_member: 10, member: 5 },
+        ];
+        let amount = |m, mem| compute_time_charge(m, mem, false, &default_tiers(), &rules).unwrap().amount;
+        assert_eq!((amount(10, false), amount(10, true)), (10, 5));
+        assert_eq!((amount(40, false), amount(40, true)), (40, 30));
+        assert_eq!(amount(50, false), 80);
+    }
+
+    #[test]
+    fn weekend_closes_at_8pm_weekday_at_9pm() {
+        let w = default_weekly_hours();
+        // 2026-11-14 is a Saturday, 2026-11-13 a Friday.
+        let sat = preview_checkout("2026-11-14T19:00:00.000+08:00", "2026-11-14T23:00:00.000+08:00", &w, false, false, &default_tiers(), &[], &[]).unwrap();
+        assert_eq!(sat.minutes_stayed, 60);
+        let fri = preview_checkout("2026-11-13T19:00:00.000+08:00", "2026-11-13T23:00:00.000+08:00", &w, false, false, &default_tiers(), &[], &[]).unwrap();
+        assert_eq!(fri.minutes_stayed, 120);
+        assert_eq!(day_hours(&w, "2026-11-15T10:00:00.000+08:00").unwrap(), DayHours { open: 8, close: 20 });
+        assert_eq!(day_hours(&[], "2026-11-13T10:00:00.000+08:00").unwrap().close, 21);
+    }
+
+    #[test]
+    fn preview_applies_short_stay() {
+        let p = preview_checkout("2026-11-11T09:00:00.000+08:00", "2026-11-11T09:20:00.000+08:00", &default_weekly_hours(), false, false, &default_tiers(), &default_short_stay_rules(), &[]).unwrap();
+        assert_eq!((p.minutes_stayed, p.time_charge), (20, 0));
     }
 }

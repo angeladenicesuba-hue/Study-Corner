@@ -96,7 +96,8 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
     effectiveHours * 60,
     demoPassType === 'member',
     demoPassType === 'plan',
-    settings?.tiers
+    settings?.tiers,
+    settings?.shortStayRules
   );
 
   const foodTotal = SAMPLE_FOODS.reduce(

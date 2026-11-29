@@ -1,3 +1,14 @@
+export interface DayHours {
+  open: number;
+  close: number;
+}
+
+export interface ShortStayRule {
+  upToMinutes: number;
+  nonMember: number;
+  member: number;
+}
+
 export interface RateTier {
   maxHours: number;
   label: string;
@@ -127,6 +138,8 @@ export interface AppSettings {
   address: string;
   openHour: number;
   closeHour: number;
+  weeklyHours: DayHours[];
+  shortStayRules: ShortStayRule[];
   membershipCardPrice: number;
   qrPhImageUrl: string;
   backupFolder: string;

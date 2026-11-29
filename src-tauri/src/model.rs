@@ -40,6 +40,8 @@ pub struct AppSettings {
     pub address: String,
     pub open_hour: i64,
     pub close_hour: i64,
+    pub weekly_hours: Vec<crate::billing::DayHours>,
+    pub short_stay_rules: Vec<crate::billing::ShortStayRule>,
     pub membership_card_price: i64,
     pub qr_ph_image_url: String,
     pub backup_folder: String,
