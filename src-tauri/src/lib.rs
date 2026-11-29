@@ -1,4 +1,5 @@
 pub mod billing;
+pub mod commands;
 pub mod db;
 pub mod import;
 pub mod merge;
@@ -6,9 +7,39 @@ pub mod model;
 pub mod search;
 pub mod students;
 
+use std::sync::Mutex;
+use tauri::Manager;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .setup(|app| {
+      let dir = app.path().app_data_dir()?;
+      std::fs::create_dir_all(&dir)?;
+      let conn = db::open(&dir.join("study_corner.sqlite")).map_err(|e| e.to_string())?;
+      app.manage(Mutex::new(conn));
+      Ok(())
+    })
+    .invoke_handler(tauri::generate_handler![
+      commands::get_bootstrap,
+      commands::time_in,
+      commands::add_food_to_visit,
+      commands::remove_food_from_visit,
+      commands::preview_checkout,
+      commands::record_sale,
+      commands::add_expense,
+      commands::get_ledger,
+      commands::open_shift,
+      commands::close_shift,
+      commands::save_product,
+      commands::save_customer,
+      commands::save_settings,
+      commands::upload_qr_ph,
+      commands::export_csv,
+      commands::sync_status,
+      commands::import_status,
+      commands::import_local_storage,
+    ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
 }
