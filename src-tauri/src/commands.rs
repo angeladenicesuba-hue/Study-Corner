@@ -16,7 +16,12 @@ const MAX_QR_BYTES: usize = 2 * 1024 * 1024;
 
 fn with(db: &Db, f: impl FnOnce(&Connection) -> Result<Value>) -> CmdResult {
     let conn = db.lock().map_err(|_| "Database is busy".to_string())?;
-    f(&conn).map_err(|e| e.to_string())
+    let before = conn.total_changes();
+    let result = f(&conn).map_err(|e| e.to_string());
+    if conn.total_changes() != before {
+        crate::sync::nudge();
+    }
+    result
 }
 
 fn manila_iso(iso: &str) -> String {
@@ -643,7 +648,8 @@ pub fn op_upload_qr_ph(conn: &Connection, data_url: &str) -> Result<Value> {
 
 pub fn op_sync_status(conn: &Connection) -> Result<Value> {
     let pending: i64 = conn.query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get(0))?;
-    Ok(json!({ "pendingCount": pending, "lastSyncAt": db::get_meta(conn, "last_sync_at")?, "sheetConfigured": false }))
+    let configured = db::get_meta(conn, "sheet_url")?.is_some() && db::get_meta(conn, "sheet_token")?.is_some();
+    Ok(json!({ "pendingCount": pending, "lastSyncAt": db::get_meta(conn, "last_sync_at")?, "sheetConfigured": configured }))
 }
 
 // ---------- Tauri commands ----------
