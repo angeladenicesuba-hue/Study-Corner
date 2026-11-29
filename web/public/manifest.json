@@ -11,9 +11,9 @@
   "orientation": "any",
   "icons": [
     {
-      "src": "/logo.png",
-      "sizes": "2000x1571",
-      "type": "image/png",
+      "src": "/logo.webp",
+      "sizes": "256x201",
+      "type": "image/webp",
       "purpose": "any"
     }
   ]

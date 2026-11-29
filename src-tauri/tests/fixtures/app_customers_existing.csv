@@ -1,0 +1,4 @@
+id,name,memberCardNo,isMember,phone,createdAt
+1,Maria Santos,SC-0001,1,09171234567,2026-10-02T09:00:00+08:00
+2,John Paul Reyes,,0,0999 123 4567,2026-10-15T14:20:00+08:00
+3,Mark Villanueva,SC-0004,1,09201112233,2026-11-01T10:00:00+08:00

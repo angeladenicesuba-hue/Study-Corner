@@ -209,7 +209,7 @@ export const App: React.FC = () => {
           {/* Brand & Sync Status */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <img
-              src="/logo.png"
+              src="/logo.webp"
               alt="Study Corner Logo"
               className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
             />

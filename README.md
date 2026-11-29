@@ -119,8 +119,8 @@ On first startup, the Hub server automatically creates `StudyCorner_Data/` (git-
 ├── dist/                   # Production Vite build output (git-ignored)
 ├── Start-StudyCorner-POS.bat
 ├── PRODUCT.md              # Product specification and business rules
-├── Study_Corner_POS_Complete_Guide.html
-└── Study_Corner_POS_Complete_Guide.pdf
+├── src-tauri/              # Tauri shell (Windows + Android), release profile, icons
+└── docs/                   # Staff guide (HTML + PDF)
 ```
 
 ---
@@ -128,4 +128,4 @@ On first startup, the Hub server automatically creates `StudyCorner_Data/` (git-
 ## Additional Documentation
 
 - [PRODUCT.md](PRODUCT.md) — Product specification, operating context, billing rules, and design principles.
-- [Study_Corner_POS_Complete_Guide.html](Study_Corner_POS_Complete_Guide.html) / [Study_Corner_POS_Complete_Guide.pdf](Study_Corner_POS_Complete_Guide.pdf) — Complete staff and system reference guide.
+- [Study_Corner_POS_Complete_Guide.html](docs/Study_Corner_POS_Complete_Guide.html) / [Study_Corner_POS_Complete_Guide.pdf](docs/Study_Corner_POS_Complete_Guide.pdf) — Complete staff and system reference guide.
