@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Study Corner MNL — POS &amp; Ledger Complete Guide</title>
+  <title>Study Corner MNL — Staff &amp; Counter Quick Guide</title>
   <style>
     @page {
       size: A4 portrait;
@@ -17,8 +17,8 @@
       padding: 0;
       color: #2D1606;
       background: #FFFFFF;
-      font-size: 8.8pt;
-      line-height: 1.4;
+      font-size: 8.9pt;
+      line-height: 1.44;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -34,46 +34,57 @@
     .tabular {
       font-variant-numeric: tabular-nums;
     }
-    /* Espresso Masthead matching Study Corner's live theme (#8B3A00 / #2D1606 / #F2F2F0) */
+    /* Warm Espresso Masthead matching Study Corner MNL */
     .masthead {
       background: #2D1606;
       color: #FBF3EC;
-      padding: 13px 18px;
+      padding: 14px 18px;
       border-radius: 10px;
       border-bottom: 3px solid #8B3A00;
       display: flex;
       align-items: center;
       gap: 14px;
+      margin-bottom: 11px;
+    }
+    .masthead-sm {
+      padding: 10px 16px;
       margin-bottom: 10px;
     }
     .masthead-logo {
-      width: 50px;
-      height: 50px;
+      width: 48px;
+      height: 48px;
       border-radius: 10px;
       background: #FBF3EC;
       object-fit: contain;
       padding: 3px;
       flex-shrink: 0;
     }
+    .masthead-sm .masthead-logo {
+      width: 36px;
+      height: 36px;
+    }
     .masthead h1 {
       margin: 0 0 2px 0;
       font-family: Georgia, 'Times New Roman', serif;
-      font-size: 16pt;
+      font-size: 15pt;
       font-weight: 700;
       color: #FFFFFF;
       letter-spacing: -0.01em;
     }
+    .masthead-sm h1 {
+      font-size: 13.5pt;
+    }
     .masthead p {
       margin: 0;
       font-size: 8.3pt;
-      color: #E5D5C7;
+      color: #E7D8CB;
     }
-    .meta-pill {
+    .pill {
       display: inline-block;
       margin-left: auto;
       background: #8B3A00;
       color: #FBF3EC;
-      font-size: 7.4pt;
+      font-size: 7.5pt;
       font-weight: 700;
       padding: 4px 10px;
       border-radius: 99px;
@@ -81,15 +92,15 @@
     }
     h2 {
       font-family: Georgia, 'Times New Roman', serif;
-      font-size: 11.5pt;
+      font-size: 11.4pt;
       font-weight: 700;
       color: #2D1606;
-      border-bottom: 1.5px solid #DBD3CA;
+      border-bottom: 1.5px solid #DFD7CE;
       padding-bottom: 3px;
-      margin: 10px 0 6px 0;
+      margin: 10px 0 7px 0;
     }
     h3 {
-      font-size: 9.2pt;
+      font-size: 9.1pt;
       font-weight: 700;
       color: #8B3A00;
       margin: 7px 0 4px 0;
@@ -107,26 +118,101 @@
       grid-template-columns: 1fr 1fr 1fr;
       gap: 8px;
     }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
     .card {
-      background: #FAF9F7;
-      border: 1px solid #DBD3CA;
-      border-radius: 8px;
-      padding: 8px 11px;
+      background: #FAF8F5;
+      border: 1px solid #DFD7CE;
+      border-radius: 9px;
+      padding: 9px 11px;
     }
     .card h4 {
       margin: 0 0 4px 0;
-      font-size: 8.8pt;
+      font-size: 8.9pt;
       font-weight: 700;
       color: #8B3A00;
     }
-    .card ul, .clean-list {
+    .card p {
+      font-size: 8.2pt;
+      color: #463529;
+      margin: 0;
+    }
+    .card ul {
       margin: 0;
       padding-left: 15px;
     }
-    .card li, .clean-list li {
+    .card li {
       margin-bottom: 3px;
       font-size: 8.2pt;
+      color: #3D2D21;
+    }
+    .tip-box {
+      background: #F4F8F4;
+      border: 1px solid #CFE0D4;
+      border-radius: 8px;
+      padding: 8px 11px;
+      margin: 7px 0 8px 0;
+      font-size: 8.2pt;
+      color: #1A3A28;
+    }
+    .tip-box strong {
+      color: #0B4F2E;
+    }
+    .notice-box {
+      background: #FBF4EC;
+      border: 1px solid #E2C6AE;
+      border-radius: 8px;
+      padding: 8px 11px;
+      margin: 7px 0 8px 0;
+      font-size: 8.2pt;
+      color: #3F210B;
+    }
+    .notice-box strong {
+      color: #8B3A00;
+    }
+    .steps {
+      background: #FAF8F5;
+      border: 1px solid #DFD7CE;
+      border-radius: 9px;
+      padding: 6px 11px;
+      margin-bottom: 8px;
+    }
+    .step-row {
+      display: grid;
+      grid-template-columns: 22px 1fr;
+      gap: 8px;
+      padding: 5px 0;
+      border-bottom: 1px solid #ECE6DF;
+      align-items: start;
+      font-size: 8.2pt;
       color: #3A291C;
+    }
+    .step-row:last-child {
+      border-bottom: none;
+    }
+    .step-num {
+      width: 21px;
+      height: 21px;
+      line-height: 21px;
+      text-align: center;
+      border-radius: 99px;
+      background: #8B3A00;
+      color: #FBF3EC;
+      font-size: 7.7pt;
+      font-weight: 700;
+    }
+    .key-pill {
+      display: inline-block;
+      background: #EFE9E2;
+      border: 1px solid #D9CEC3;
+      color: #5C2800;
+      font-size: 7.6pt;
+      font-weight: 700;
+      padding: 0.5px 5px;
+      border-radius: 4px;
     }
     table {
       width: 100%;
@@ -135,61 +221,23 @@
       font-size: 8.1pt;
     }
     th, td {
-      border: 1px solid #DBD3CA;
-      padding: 4px 6px;
+      border: 1px solid #DFD7CE;
+      padding: 4.5px 6px;
       text-align: left;
       vertical-align: top;
     }
     th {
-      background: #EFECE8;
+      background: #F1ECE6;
       font-weight: 700;
       color: #2D1606;
     }
-    .highlight-box {
-      background: #FBF5F0;
-      border: 1px solid #DFC6B4;
-      border-radius: 8px;
-      padding: 8px 11px;
-      margin: 6px 0 8px 0;
-      font-size: 8.2pt;
-    }
-    code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 7.7pt;
-      background: #F2EEE9;
-      padding: 1px 4px;
-      border-radius: 3px;
-      color: #722F00;
-    }
-    .step-row {
-      display: grid;
-      grid-template-columns: 24px 1fr;
-      gap: 8px;
-      padding: 5px 0;
-      border-bottom: 1px solid #ECE7E1;
-      align-items: start;
-    }
-    .step-row:last-child {
-      border-bottom: none;
-    }
-    .step-num {
-      width: 22px;
-      height: 22px;
-      line-height: 22px;
-      text-align: center;
-      border-radius: 6px;
-      background: #8B3A00;
-      color: #FBF3EC;
-      font-size: 7.8pt;
-      font-weight: 700;
-    }
-    /* Real Espresso UI Schematic */
+    /* Friendly Espresso App Bar Visual */
     .ui-shell {
-      border: 1.5px solid #C5B9AD;
+      border: 1.5px solid #C9BEB3;
       border-radius: 10px;
       overflow: hidden;
       background: #F2F2F0;
-      margin: 6px 0 9px 0;
+      margin: 6px 0 8px 0;
     }
     .ui-header {
       background: #8B3A00;
@@ -203,7 +251,7 @@
     .ui-brand {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       font-family: Georgia, 'Times New Roman', serif;
       font-size: 9.5pt;
       font-weight: 700;
@@ -216,7 +264,7 @@
       padding: 1px;
     }
     .ui-pill {
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.16);
       padding: 2px 7px;
       border-radius: 99px;
       font-size: 6.8pt;
@@ -231,26 +279,26 @@
       padding: 3px 8px;
       border-radius: 6px;
       font-weight: 600;
-      font-size: 7.1pt;
-      color: #F5DCCB;
+      font-size: 7.2pt;
+      color: #F6DFCE;
     }
     .ui-tab.active {
       background: #F2F2F0;
       color: #8B3A00;
     }
     .ui-subbar {
-      padding: 7px 12px;
+      padding: 6px 12px;
       display: flex;
       gap: 6px;
       background: #FFFFFF;
-      border-bottom: 1px solid #DBD3CA;
+      border-bottom: 1px solid #DFD7CE;
       font-size: 7.3pt;
       font-weight: 700;
     }
     .ui-sub {
-      padding: 3px 9px;
+      padding: 2.5px 9px;
       border-radius: 6px;
-      background: #EFECE8;
+      background: #F1ECE6;
       color: #4A3A2E;
     }
     .ui-sub.active {
@@ -258,317 +306,72 @@
       color: #FBF3EC;
     }
     .ui-content {
-      padding: 9px 12px;
+      padding: 8px 12px;
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 9px;
     }
     .ui-card {
       background: #FFFFFF;
-      border: 1px solid #DBD3CA;
+      border: 1px solid #DFD7CE;
       border-radius: 8px;
       padding: 8px 10px;
+      font-size: 7.7pt;
     }
     .badge {
       display: inline-block;
       padding: 1px 6px;
       border-radius: 99px;
-      font-size: 6.8pt;
+      font-size: 6.7pt;
       font-weight: 700;
     }
-    .badge-ok { background: #E3E7CC; color: #353D1C; }
+    .badge-ok { background: #E3EFE6; color: #164A2C; }
     .badge-warn { background: #FEF3C7; color: #92400E; }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      margin-bottom: 4px;
+      font-size: 8.1pt;
+      color: #3D2D21;
+    }
+    .check-box {
+      width: 11px;
+      height: 11px;
+      border: 1.3px solid #8B3A00;
+      border-radius: 2.5px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
     .page-foot {
       margin-top: 8px;
       padding-top: 5px;
-      border-top: 1px solid #E9E5E0;
+      border-top: 1px solid #EAE4DD;
       display: flex;
       justify-content: space-between;
-      font-size: 7.3pt;
-      color: #625246;
+      font-size: 7.4pt;
+      color: #6B5B4E;
     }
   </style>
 </head>
 <body>
 
-  <!-- PAGE 1: ARCHITECTURE, STUDY RATES, PLANS, MEETING ROOM & MENU -->
+  <!-- PAGE 1: WELCOME, APP TOUR & QUICK COUNTER MAP -->
   <section class="page">
     <div class="masthead">
       <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Study Corner Logo" class="masthead-logo" />
       <div>
-        <h1 style="font-size:14.5pt;">Study Corner MNL &mdash; POS &amp; Ledger Guide</h1>
-        <p>1943 Rd 5 Sta. Mesa / San Marcelino, Ermita, Manila &bull; Mon&ndash;Fri 8 AM&ndash;9 PM &bull; Sat&ndash;Sun 8 AM&ndash;8 PM</p>
+        <h1>Welcome to Study Corner POS &amp; Ledger</h1>
+        <p>Friendly Front-Desk Staff Guide &bull; Sta. Mesa / San Marcelino, Manila</p>
       </div>
-      <span class="meta-pill">Windows &amp; Android &bull; v1.0.0</span>
+      <span class="pill">Windows &amp; Android &bull; v1.0.0</span>
     </div>
 
-    <h2>1. Platform Overview &amp; Offline-First Architecture</h2>
-    <div class="grid-2">
-      <div class="card">
-        <h4>Local Rust Core + SQLite on Every Device</h4>
-        <ul>
-          <li><strong>Zero-Downtime Offline Mode:</strong> Built with Tauri 2 (Windows desktop &amp; Android APK). Every device stores visits, sales, stock, and shifts locally in SQLite so counter operations never stop when internet drops.</li>
-          <li><strong>Zero Hosting Fees:</strong> Devices share data automatically through Study Corner&rsquo;s own private Google Sheet and Google Registration Form via Apps Script&mdash;no recurring third-party server fees.</li>
-          <li><strong>In-App Android Updates:</strong> Android devices check GitHub Releases (<code>version.json</code>) automatically and display a one-tap <strong>Update APK</strong> banner when a newer signed build is available.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h4>Staff Workspace &amp; Navigation</h4>
-        <ul>
-          <li><strong>4 Main Sections:</strong> <code>Study</code> (active visit badge), <code>Food POS</code> (low-stock attention badge), <code>Room</code>, and <code>Ledger</code>, plus a quick top-right <strong>Staff</strong> tag, <strong>Quick Guide (?)</strong> simulator, and <strong>Settings</strong> gear.</li>
-          <li><strong>Registration-First Enforcement:</strong> Only students synced from your Google Registration Form can check in or enroll in plans/memberships, searched instantly with multi-field fuzzy matching.</li>
-          <li><strong>Espresso Light &amp; Dark Modes:</strong> Configure shop theme, 4 UI scale sizes (<code>90%&ndash;125%</code>), custom QR Ph image, rates, and menu items in <strong>Settings</strong>.</li>
-        </ul>
-      </div>
-    </div>
+    <p style="font-size:8.7pt;color:#3D2D21;">
+      This guide covers everything you need to run the counter smoothly from opening to closing. You can use the app on both the <strong>counter PC (Windows)</strong> and <strong>staff tablets or phones (Android)</strong>&mdash;and it keeps working even if the shop Wi-Fi goes down.
+    </p>
 
-    <h2>2. Default Rates, Plans &amp; Meeting Room</h2>
-    <div class="grid-3">
-      <div>
-        <h3>Daily Hourly Tiers (Post-Pay)</h3>
-        <table class="tabular">
-          <thead>
-            <tr><th>Duration</th><th>Non-Mem</th><th>Member</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Up to 30 min</td><td>&#8369;0</td><td>&#8369;0</td></tr>
-            <tr><td>31 &ndash; 60 min</td><td>&#8369;50</td><td>&#8369;50</td></tr>
-            <tr><td>1 &ndash; 2 hours</td><td>&#8369;80</td><td><strong>&#8369;70</strong></td></tr>
-            <tr><td>3 &ndash; 5 hours</td><td>&#8369;130</td><td><strong>&#8369;120</strong></td></tr>
-            <tr><td>6 &ndash; 10 hours</td><td>&#8369;190</td><td><strong>&#8369;180</strong></td></tr>
-            <tr><td>11 &ndash; 13 hours</td><td>&#8369;230</td><td><strong>&#8369;210</strong></td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div>
-        <h3>Membership &amp; Study Plans</h3>
-        <table class="tabular">
-          <thead>
-            <tr><th>Package</th><th>Non-Mem</th><th>Member</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Lifetime Card</td><td colspan="2"><strong>&#8369;100</strong> one-time (never expires)</td></tr>
-            <tr><td>Weekly (7 Days)</td><td>&#8369;1,000</td><td><strong>&#8369;800</strong></td></tr>
-            <tr><td>Semi-Month (15d)</td><td>&#8369;1,700</td><td><strong>&#8369;1,500</strong></td></tr>
-            <tr><td>Monthly (30 Days)</td><td>&#8369;2,500</td><td><strong>&#8369;2,200</strong></td></tr>
-          </tbody>
-        </table>
-        <p style="font-size:7.6pt;color:#625246;">After 60 min, any started hour counts as a full billable hour. Active Plans reduce study time charges to <strong>&#8369;0</strong>. Checkouts automatically cap at closing hour (Manila +08:00).</p>
-      </div>
-      <div>
-        <h3>Meeting Room (Max 10 Pax)</h3>
-        <table class="tabular">
-          <thead>
-            <tr><th>Block</th><th>Up to 6</th><th>+Extra Pax</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>3 &ndash; 5 hours</td><td>&#8369;1,000</td><td>+&#8369;120/pax</td></tr>
-            <tr><td>6 &ndash; 10 hours</td><td>&#8369;1,500</td><td>+&#8369;180/pax</td></tr>
-            <tr><td>11 &ndash; 13 hours</td><td>&#8369;2,000</td><td>+&#8369;220/pax</td></tr>
-          </tbody>
-        </table>
-        <p style="font-size:7.6pt;color:#625246;">Extension: <strong>+&#8369;300/hr</strong> &bull; Downpayment: <strong>50%</strong> to reserve &bull; Cancellation refund: <strong>25%</strong>. All editable in Settings.</p>
-      </div>
-    </div>
-
-    <h2>3. Seeded Food &amp; Drinks Menu (Editable in Settings &rarr; Menu &amp; Rates)</h2>
-    <div class="grid-3">
-      <table class="tabular">
-        <thead><tr><th>Iced Coffee</th><th>Price</th></tr></thead>
-        <tbody>
-          <tr><td>Americano</td><td>&#8369;60</td></tr>
-          <tr><td>Iced Latte</td><td>&#8369;80</td></tr>
-          <tr><td>Vietnamese / Spanish / Salted Caramel / Butterscotch / White Mocha</td><td>&#8369;95</td></tr>
-        </tbody>
-      </table>
-      <table class="tabular">
-        <thead><tr><th>Non-Coffee Drinks</th><th>Price</th></tr></thead>
-        <tbody>
-          <tr><td>Lemon Sprite-Tea</td><td>&#8369;70</td></tr>
-          <tr><td>Milo Dinosaur</td><td>&#8369;85</td></tr>
-          <tr><td>Strawberry Milk</td><td>&#8369;90</td></tr>
-          <tr><td>Matcha Latte / Milo Godzilla</td><td>&#8369;95</td></tr>
-        </tbody>
-      </table>
-      <table class="tabular">
-        <thead><tr><th>Meals, Retail &amp; Custom</th><th>Price</th></tr></thead>
-        <tbody>
-          <tr><td>Chicken Pastil w/ Egg</td><td>&#8369;80</td></tr>
-          <tr><td>Beef Bulgogi / Chicken Bulgogi</td><td>&#8369;169</td></tr>
-          <tr><td>Retail &amp; <em>Other item</em> pad</td><td>Custom</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="page-foot">
-      <span>Study Corner MNL &bull; POS &amp; Ledger Staff Guide</span>
-      <span>Page 1 of 4</span>
-    </div>
-  </section>
-
-  <!-- PAGE 2: DAILY OPERATIONS & WORKFLOWS -->
-  <section class="page">
-    <div class="masthead" style="padding:10px 16px;">
-      <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Study Corner Logo" class="masthead-logo" style="width:38px;height:38px;" />
-      <div>
-        <h1 style="font-size:13.5pt;">Daily Front-Desk Workflows</h1>
-        <p>Registration-Verified Check-In &bull; Food POS &amp; Stock Control &bull; Room &amp; Financial Ledger</p>
-      </div>
-    </div>
-
-    <h2>1. Study Desk: Registrations, Who&rsquo;s In &amp; Plans</h2>
-    <div class="highlight-box">
-      <strong>Registration Policy (Google Form Sync):</strong> Walk-ins or new students must submit Study Corner&rsquo;s <strong>Google Registration Form</strong> before check-in or buying a Membership/Plan. Manual unregistered entries are disabled in both the UI and local database so customer lists stay clean across all devices.
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <h4>Registrations &amp; Live Fuzzy Search</h4>
-        <ul>
-          <li>Open <strong>Study &rarr; Registrations</strong> to view your linked Google Registration Form URL, synced student count, configured start row, and one-tap <strong>Sync Now</strong> button.</li>
-          <li><strong>Search Anywhere:</strong> Type partial matches or typos for <strong>Name, Student No., Member Card, Mobile, Email, or School</strong> across <em>Registrations</em>, <em>Who&rsquo;s In</em>, and <em>Plans &amp; Members</em>.</li>
-          <li><strong>Duplicate Alert:</strong> If newly synced Form submissions match existing records, a yellow warning banner opens <em>Possible Duplicates</em> for staff review.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h4>Time In, Running Tabs &amp; Check-Out</h4>
-        <ul>
-          <li><strong>Time In:</strong> Click <code>Time In</code> from <em>Registrations</em> or <code>+ Time In</code> in <em>Who&rsquo;s In</em>, select the registered student, add an optional seat note, and start the timer.</li>
-          <li><strong>Charge Food to Tab:</strong> Click <code>+ Food</code> on an active visit card (or choose the student inside <em>Food POS</em>) to add drinks/meals without immediate checkout.</li>
-          <li><strong>Time Out &amp; Pay:</strong> Opens checkout showing elapsed time, active Plan/Member discount, itemized food charges, Cash/Card/QR Ph split payment, and printable receipt.</li>
-        </ul>
-      </div>
-    </div>
-
-    <h2>2. Food POS &amp; Automatic Stock Control (<code>Food POS &rarr; Sell | Stock</code>)</h2>
-    <div class="grid-2">
-      <div class="card">
-        <h4>Sell Tab (Visit Tabs &amp; Walk-In Orders)</h4>
-        <ul>
-          <li>Filter by <strong>All, Coffee, Non-Coffee, Meals, or Retail</strong>, or tap <strong>Other item</strong> for custom amounts.</li>
-          <li>Each item displays live <code>Low stock</code> or <code>Out of stock</code> chips automatically based on its material usage, while never blocking an urgent counter sale.</li>
-          <li>Choose whether to attach the cart to a checked-in student&rsquo;s tab or complete an immediate Walk-in payment.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h4>Stock Tab (Materials, Recipes &amp; Restocks)</h4>
-        <ul>
-          <li>Add raw materials (cups, milk, beans, noodles) in <code>pcs, pack, ml, L, g, kg</code> with a <strong>Running-low alert threshold</strong>.</li>
-          <li>Link menu items to material quantities used per order; every sale deducts stock automatically.</li>
-          <li>Use <strong>Restock</strong> (automatically logged as a <code>Stock purchase</code> expense in Ledger) or <strong>Shelf Count</strong> for physical inventory adjustments.</li>
-        </ul>
-      </div>
-    </div>
-
-    <h2>3. Meeting Room (<code>Room</code>) &amp; Financial Ledger (<code>Ledger</code>)</h2>
-    <div class="grid-2">
-      <div class="card">
-        <h4>Meeting Room Bookings</h4>
-        <ul>
-          <li>Switch between daily timeline blocks and weekly schedule grid (<code>8 AM &ndash; close</code>).</li>
-          <li>Enforces <strong>10 pax</strong> max, auto-calculates base block, extra pax, extension hours, and <strong>50%</strong> downpayment.</li>
-          <li>Track lifecycle cleanly: <code>Pending</code> &rarr; <code>Reserved</code> &rarr; <code>In use</code> &rarr; <code>Done</code> (or <code>Cancelled</code> with 25% refund rule).</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h4>Ledger, Shift Closing &amp; Exports</h4>
-        <ul>
-          <li>View daily/monthly net sales, payment breakdowns (<code>Cash</code>, <code>Card</code>, <code>QR Ph</code>), and hourly/daily visual charts.</li>
-          <li><strong>Cash Drawer Shifts:</strong> Open shift with starting float, record shop expenses, then enter physical drawer count at close to track exact variance.</li>
-          <li>Export monthly <strong>Sales, Payments, and Expenses CSVs</strong> or full JSON backups anytime.</li>
-        </ul>
-      </div>
-    </div>
-    <div class="page-foot">
-      <span>Study Corner MNL &bull; Daily Counter Guide</span>
-      <span>Page 2 of 4</span>
-    </div>
-  </section>
-
-  <!-- PAGE 3: GOOGLE SHEET, DYNAMIC FORM & START-ROW CUTOVER SETUP -->
-  <section class="page">
-    <div class="masthead" style="padding:10px 16px;">
-      <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Study Corner Logo" class="masthead-logo" style="width:38px;height:38px;" />
-      <div>
-        <h1 style="font-size:13.5pt;">Google Sheet, Dynamic Form &amp; Cutover Setup</h1>
-        <p>Apps Script Backend (apps-script/Code.gs) &bull; Localized Form Detection &bull; Multi-Device Sync</p>
-      </div>
-    </div>
-
-    <h2>1. One-Time Google Apps Script Installation</h2>
-    <div class="card" style="margin-bottom:8px;">
-      <div class="step-row">
-        <div class="step-num">1</div>
-        <div><strong>Paste the Script:</strong> Open your Google Sheet &rarr; <strong>Extensions &rarr; Apps Script</strong>. Replace everything in <code>Code.gs</code> with <code>apps-script/Code.gs</code> from the repository and click <strong>Save</strong>. Keep the Sheet private (do not share publicly).</div>
-      </div>
-      <div class="step-row">
-        <div class="step-num">2</div>
-        <div><strong>Set <code>SYNC_TOKEN</code>:</strong> Open <strong>Project Settings &rarr; Script Properties &rarr; Add script property</strong>. Name: <code>SYNC_TOKEN</code>, Value: a random 24+ character secret. Save it securely&mdash;every device needs this token to connect.</div>
-      </div>
-      <div class="step-row">
-        <div class="step-num">3</div>
-        <div><strong>Authorize via the Study Corner Menu:</strong> Reload the Google Sheet tab so the top-bar <strong>Study Corner</strong> menu appears, then run <strong>Option A</strong> or <strong>Option B</strong> below and approve Google&rsquo;s permission prompt (<strong>Advanced &rarr; Go to project &rarr; Allow</strong>).</div>
-      </div>
-      <div class="step-row">
-        <div class="step-num">4</div>
-        <div><strong>Deploy Web App:</strong> In Apps Script, click <strong>Deploy &rarr; New deployment &rarr; Web app</strong>. Set <em>Execute as</em>: <strong>Me</strong> and <em>Who has access</em>: <strong>Anyone</strong> (requests still require valid <code>SYNC_TOKEN</code>). Copy the <code>/exec</code> URL.</div>
-      </div>
-    </div>
-
-    <h2>2. Existing Sheet + Form vs. Brand-New Blank Sheet</h2>
-    <div class="grid-2">
-      <div class="card">
-        <h4>Option A: Existing Registration Sheet (e.g. Row 603 Cutover)</h4>
-        <ul>
-          <li>Supports localized Form response tabs automatically (such as <code>Form Responses 1</code> or Tagalog <code>Mga Tugon sa Form 1</code>) via <code>sheet.getFormUrl()</code> and header heuristics.</li>
-          <li>Click <strong>Study Corner &rarr; Setup Tabs &amp; Trigger (Keep Existing Form)</strong> to add app tabs (<code>Students</code>, <code>Visits</code>, <code>Sales</code>, etc.), add a <code>Student No.</code> column, and install the <code>onFormSubmit</code> trigger.</li>
-          <li><strong>Cutover Start Row:</strong> Click <strong>Study Corner &rarr; Set Form Start Row</strong> and enter e.g. <code>603</code> (or set <code>603</code> in <strong>Settings &rarr; Sheet</strong> inside the app) so older rows <code>2&ndash;602</code> are skipped across all devices.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h4>Option B: Brand-New Blank Sheet (Dynamic Form Creation)</h4>
-        <ul>
-          <li>Click <strong>Study Corner &rarr; Setup New Form &amp; All Tabs</strong> directly in the blank Sheet menu (or create from the app wizard in <strong>Settings &rarr; Sheet</strong>).</li>
-          <li>Automatically generates a 6-field <strong>Study Corner Registration</strong> Google Form (<code>Full Name</code>, <code>Mobile Number</code>, <code>Email Address</code>, <code>School / Company</code>, <code>Suggestions / Improvements</code>, <code>Member Card No.</code>).</li>
-          <li>Links the Form to the Sheet, adds <code>Student No.</code>, builds all sync tabs, installs triggers, and shows your Form share link in <strong>Show Connection Info</strong> and inside the app.</li>
-        </ul>
-      </div>
-    </div>
-
-    <h2>3. Connecting Windows PCs, Android Tablets &amp; Updates</h2>
-    <div class="grid-2">
-      <div class="card">
-        <h4>Connecting Devices in the App</h4>
-        <ul>
-          <li>Open <strong>Settings &rarr; Sheet</strong> in Study Corner POS.</li>
-          <li>Paste the Apps Script <code>/exec</code> Web App URL, your <code>SYNC_TOKEN</code>, and optional <strong>Start Row</strong> (e.g. <code>603</code>).</li>
-          <li>Tap <strong>Test &amp; connect</strong>. Preview your detected Form tab before finishing, or override the Form tab name / create a fresh Form anytime from the Connected screen.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h4>Updating an Existing Script Safely</h4>
-        <ul>
-          <li>Whenever pulling newer Apps Script updates from GitHub, paste the new <code>apps-script/Code.gs</code> and click <strong>Save</strong>.</li>
-          <li>Reload the Sheet and run a menu item once (e.g. <strong>Study Corner &rarr; Show Connection Info</strong>) to authorize any new scopes before redeploying.</li>
-          <li>Click <strong>Deploy &rarr; Manage deployments &rarr; Edit &rarr; New version &rarr; Deploy</strong> so your existing <code>/exec</code> URL stays unchanged on every device.</li>
-        </ul>
-      </div>
-    </div>
-    <div class="page-foot">
-      <span>Study Corner MNL &bull; Google Sheet &amp; Form Sync Reference</span>
-      <span>Page 3 of 4</span>
-    </div>
-  </section>
-
-  <!-- PAGE 4: LIVE ESPRESSO UI SCHEMATIC, DOWNLOADS & SUPPORT -->
-  <section class="page">
-    <div class="masthead" style="padding:10px 16px;">
-      <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Study Corner Logo" class="masthead-logo" style="width:38px;height:38px;" />
-      <div>
-        <h1 style="font-size:13.5pt;">Counter Interface, App Downloads &amp; Team Support</h1>
-        <p>Espresso Light &amp; Dark Layout &bull; Signed Android APK &amp; Windows Installers &bull; nPal Contacts</p>
-      </div>
-    </div>
-
-    <h2>1. Live Counter Interface Overview (Desktop &amp; Android)</h2>
+    <h2>1. Your 4 Main Tabs at a Glance</h2>
     <div class="ui-shell">
       <div class="ui-header">
         <div class="ui-brand">
@@ -588,89 +391,369 @@
           <span class="ui-pill">Settings</span>
         </div>
       </div>
-
       <div class="ui-subbar">
         <span class="ui-sub active">Who&rsquo;s In (2)</span>
         <span class="ui-sub">Plans &amp; Members</span>
-        <span class="ui-sub">Registrations (605)</span>
+        <span class="ui-sub">Registrations</span>
       </div>
-
       <div class="ui-content">
         <div class="ui-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong>Registered Student Lookup</strong>
-            <span class="badge badge-ok">Form Sync Active</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+            <strong>Active Student Card</strong>
+            <span class="badge badge-warn">Member</span>
           </div>
-          <p style="font-size:7.6pt;color:#4A3A2E;margin-bottom:5px;">
-            Search: <code>Name / Student No. / Card / Mobile / School</code>
-          </p>
-          <div style="border-top:1px solid #ECE7E1;padding-top:5px;font-size:7.6pt;">
-            <strong>Alyssa Reyes</strong> <span class="badge badge-warn">Member</span><br />
-            <span style="color:#625246;">Card #1042 &bull; Running tab: 2h (&#8369;70) + Spanish Latte (&#8369;95)</span>
+          <div style="color:#5C4A3D;">Alyssa Reyes &bull; In 10:00 AM</div>
+          <div style="margin-top:4px;padding-top:4px;border-top:1px solid #EFECE8;color:#3A291C;">
+            Running Total: <strong>&#8369;165</strong> (2h + Spanish Latte)<br />
+            Buttons: <span class="key-pill">+ Food</span> &nbsp; <span class="key-pill">Time Out &amp; Pay</span>
           </div>
         </div>
         <div class="ui-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong>Food POS &amp; Stock Alerts</strong>
-            <span class="badge badge-warn">2 Low Stock</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+            <strong>Top-Right Helper Icons</strong>
+            <span class="badge badge-ok">Always Handy</span>
           </div>
-          <p style="font-size:7.6pt;color:#4A3A2E;margin-bottom:5px;">
-            Add orders straight to an open visit or ring up Walk-in sales.
-          </p>
-          <div style="border-top:1px solid #ECE7E1;padding-top:5px;font-size:7.6pt;">
-            <strong>Stock Deduction:</strong> Automatic per sold drink/meal<br />
-            <span style="color:#625246;">Restock actions log automatically under Ledger Expenses</span>
+          <div style="color:#463529;line-height:1.45;">
+            &bull; <strong>Staff box:</strong> Type your name for shift receipts.<br />
+            &bull; <strong>? (Quick Guide):</strong> Practice sandbox anytime.<br />
+            &bull; <strong>Gear icon:</strong> Rates, QR Ph image, display size &amp; Sheet.
           </div>
         </div>
       </div>
     </div>
 
-    <h2>2. App Downloads &amp; Installation</h2>
+    <div class="grid-4">
+      <div class="card">
+        <h4>Study</h4>
+        <p>Check students in &amp; out, search registered guests, and sell Plans or Membership Cards.</p>
+      </div>
+      <div class="card">
+        <h4>Food POS</h4>
+        <p>Ring up drinks, meals, or retail items, add food to a student&rsquo;s tab, and track shop stock.</p>
+      </div>
+      <div class="card">
+        <h4>Room</h4>
+        <p>Book the Meeting Room (up to 10 guests), record 50% downpayments, and check out.</p>
+      </div>
+      <div class="card">
+        <h4>Ledger</h4>
+        <p>View today&rsquo;s sales, record shop expenses, count drawer cash at shift end, and export reports.</p>
+      </div>
+    </div>
+
+    <div class="tip-box">
+      <strong>No Internet? Keep Going!</strong> Every check-in, order, and payment saves directly onto your device. The green dot at the top turns amber with a <em>pending</em> count when offline, then syncs automatically to your Google Sheet as soon as Wi-Fi returns.
+    </div>
+
+    <h2>2. Quick Rate &amp; Menu Cheat Sheet</h2>
+    <div class="grid-3">
+      <div>
+        <h3>Hourly Study Rates</h3>
+        <table class="tabular">
+          <thead><tr><th>Time Stayed</th><th>Regular</th><th>Member</th></tr></thead>
+          <tbody>
+            <tr><td>Up to 30 min</td><td>&#8369;0</td><td>&#8369;0</td></tr>
+            <tr><td>31 &ndash; 60 min</td><td>&#8369;50</td><td>&#8369;50</td></tr>
+            <tr><td>1 &ndash; 2 hours</td><td>&#8369;80</td><td><strong>&#8369;70</strong></td></tr>
+            <tr><td>3 &ndash; 5 hours</td><td>&#8369;130</td><td><strong>&#8369;120</strong></td></tr>
+            <tr><td>6 &ndash; 10 hours</td><td>&#8369;190</td><td><strong>&#8369;180</strong></td></tr>
+            <tr><td>11 &ndash; 13 hours</td><td>&#8369;230</td><td><strong>&#8369;210</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3>Memberships &amp; Plans</h3>
+        <table class="tabular">
+          <thead><tr><th>Pass</th><th>Regular</th><th>Member</th></tr></thead>
+          <tbody>
+            <tr><td>Lifetime Card</td><td colspan="2"><strong>&#8369;100</strong> once (no expiry)</td></tr>
+            <tr><td>Weekly (7d)</td><td>&#8369;1,000</td><td><strong>&#8369;800</strong></td></tr>
+            <tr><td>Semi-Month (15d)</td><td>&#8369;1,700</td><td><strong>&#8369;1,500</strong></td></tr>
+            <tr><td>Monthly (30d)</td><td>&#8369;2,500</td><td><strong>&#8369;2,200</strong></td></tr>
+          </tbody>
+        </table>
+        <p style="font-size:7.6pt;color:#5E4D40;"><strong>Shop Hours:</strong> Mon&ndash;Fri 8 AM&ndash;9 PM &bull; Sat&ndash;Sun 8 AM&ndash;8 PM. Timers stop automatically at closing so forgotten check-outs never overcharge.</p>
+      </div>
+      <div>
+        <h3>Popular Menu &amp; Room</h3>
+        <table class="tabular">
+          <thead><tr><th>Category</th><th>Default Prices</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Coffee</strong></td><td>Americano &#8369;60 &bull; Iced Latte &#8369;80 &bull; Flavored &#8369;95</td></tr>
+            <tr><td><strong>Non-Coffee</strong></td><td>Lemon Tea &#8369;70 &bull; Milo &#8369;85&ndash;95 &bull; Strawberry &#8369;90 &bull; Matcha &#8369;95</td></tr>
+            <tr><td><strong>Meals</strong></td><td>Chicken Pastil &#8369;80 &bull; Beef/Chicken Bulgogi &#8369;169</td></tr>
+            <tr><td><strong>Meeting Room</strong></td><td>3&ndash;5h &#8369;1,000 &bull; 6&ndash;10h &#8369;1,500 &bull; 11&ndash;13h &#8369;2,000 (up to 6 pax; max 10)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="page-foot">
+      <span>Study Corner MNL &bull; Friendly Front-Desk Guide</span>
+      <span>Page 1 of 4</span>
+    </div>
+  </section>
+
+  <!-- PAGE 2: STEP-BY-STEP STUDENT CHECK-IN, PLANS & FOOD -->
+  <section class="page">
+    <div class="masthead masthead-sm">
+      <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Logo" class="masthead-logo" />
+      <div>
+        <h1>How to Handle Daily Counter Tasks</h1>
+        <p>Checking Students In &amp; Out &bull; Selling Plans &amp; Food &bull; Managing Shop Stock</p>
+      </div>
+    </div>
+
+    <h2>1. How to Check a Student In (Registered Guests Only)</h2>
+    <div class="notice-box">
+      <strong>First-Time Guest?</strong> Have them fill out Study Corner&rsquo;s <strong>Google Registration Form</strong> first (you can share the Form link from <span class="key-pill">Study &rarr; Registrations</span>). Once submitted, tap <span class="key-pill">Sync Now</span> and their name appears right away&mdash;no manual typing needed.
+    </div>
+    <div class="steps">
+      <div class="step-row">
+        <div class="step-num">1</div>
+        <div>Open <span class="key-pill">Study &rarr; Who&rsquo;s In</span> and tap <span class="key-pill">+ Time In</span> (or find the guest in <span class="key-pill">Registrations</span> and tap <span class="key-pill">Time In</span> directly).</div>
+      </div>
+      <div class="step-row">
+        <div class="step-num">2</div>
+        <div>Type any part of their <strong>Name, Student No., Member Card, Phone, Email, or School</strong>&mdash;smart search finds them even with small typos.</div>
+      </div>
+      <div class="step-row">
+        <div class="step-num">3</div>
+        <div>Tap their name, add an optional seat note (like <em>Window 2</em>), and confirm. Their timer starts automatically, and any active Membership or Study Plan applies on its own!</div>
+      </div>
+    </div>
+
+    <h2>2. How to Add Food, Check Out &amp; Accept Payment</h2>
+    <div class="grid-2">
+      <div class="steps" style="margin-bottom:0;">
+        <div style="padding:4px 0 2px;font-weight:700;color:#8B3A00;font-size:8.6pt;">Adding Drinks or Meals</div>
+        <div class="step-row">
+          <div class="step-num">1</div>
+          <div>For a seated student, tap <span class="key-pill">+ Food</span> on their card (or open <span class="key-pill">Food POS</span> and select their name from the dropdown).</div>
+        </div>
+        <div class="step-row">
+          <div class="step-num">2</div>
+          <div>Tap items to add them, or use <span class="key-pill">Other item</span> for custom charges. Tap <strong>Add to Tab</strong>&mdash;they pay everything together when leaving!</div>
+        </div>
+        <div class="step-row">
+          <div class="step-num">3</div>
+          <div>For a walk-in buyer (not studying), leave the dropdown on <strong>Walk-in</strong> and tap <strong>Checkout</strong> right away.</div>
+        </div>
+      </div>
+
+      <div class="steps" style="margin-bottom:0;">
+        <div style="padding:4px 0 2px;font-weight:700;color:#8B3A00;font-size:8.6pt;">Checking Out a Student</div>
+        <div class="step-row">
+          <div class="step-num">1</div>
+          <div>Tap <span class="key-pill">Time Out &amp; Pay</span> on the student&rsquo;s card. Review their time fee (&#8369;0 if covered by a Plan) plus any food orders.</div>
+        </div>
+        <div class="step-row">
+          <div class="step-num">2</div>
+          <div>Pick <strong>Cash</strong>, <strong>Card</strong>, or <strong>QR Ph</strong> (you can also split between two methods or apply a discount).</div>
+        </div>
+        <div class="step-row">
+          <div class="step-num">3</div>
+          <div>Confirm payment to view or print their itemized receipt. The sale automatically appears in <span class="key-pill">Ledger</span>.</div>
+        </div>
+      </div>
+    </div>
+
+    <h2>3. Selling Memberships, Study Plans &amp; Keeping Stock Updated</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Selling a Membership or Study Plan</h4>
+        <ul>
+          <li>Go to <span class="key-pill">Study &rarr; Plans &amp; Members</span>.</li>
+          <li>Search for the registered student, then select <strong>Lifetime Membership Card (&#8369;100)</strong> or a <strong>Weekly / Semi-Month / Monthly Plan</strong>.</li>
+          <li>Once paid, their discounted rate or &#8369;0 plan coverage activates automatically on future check-ins.</li>
+          <li>Switch to the <strong>Directory</strong> tab anytime to check active plans or expiry dates.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Tracking Ingredients &amp; Supplies (Food POS &rarr; Stock)</h4>
+        <ul>
+          <li>Whenever a drink or meal is sold, the app automatically deducts the ingredients you linked&mdash;so you see <strong>Low stock</strong> warnings early without stopping sales.</li>
+          <li>Bought new cups, milk, or beans? Tap <span class="key-pill">Restock</span> to add them and automatically log the purchase as a Ledger expense.</li>
+          <li>Use <span class="key-pill">Shelf Count</span> anytime you physically recount supplies so your numbers stay exact.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="tip-box">
+      <strong>Duplicate Warning Banner?</strong> If a student fills out the Google Form twice, a yellow notice appears at the top of <strong>Study</strong>. Tap it to merge the duplicate into one clean profile so their history and membership stay together.
+    </div>
+
+    <div class="page-foot">
+      <span>Study Corner MNL &bull; Daily Counter Steps</span>
+      <span>Page 2 of 4</span>
+    </div>
+  </section>
+
+  <!-- PAGE 3: MEETING ROOM, OPENING/CLOSING SHIFT & TROUBLESHOOTING -->
+  <section class="page">
+    <div class="masthead masthead-sm">
+      <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Logo" class="masthead-logo" />
+      <div>
+        <h1>Meeting Room, Shift Checklist &amp; Quick Help</h1>
+        <p>Smooth Opening &amp; Closing Routines &bull; Common Counter Questions Solved Fast</p>
+      </div>
+    </div>
+
+    <h2>1. Booking the Meeting Room (<span class="key-pill">Room</span> Tab)</h2>
+    <div class="steps">
+      <div class="step-row">
+        <div class="step-num">1</div>
+        <div>Pick the date on the calendar, choose start &amp; end time, and enter group size (up to <strong>10 guests max</strong>; base rate covers up to 6 guests).</div>
+      </div>
+      <div class="step-row">
+        <div class="step-num">2</div>
+        <div>The app automatically calculates the total, extra guest fees, and the <strong>50% reservation downpayment</strong>. Record the downpayment to mark the slot <strong>Reserved</strong>.</div>
+      </div>
+      <div class="step-row">
+        <div class="step-num">3</div>
+        <div>When the group arrives, change status to <strong>In use</strong>. At the end of their session, collect any remaining balance or hourly extensions (&#8369;300/hr) and mark <strong>Done</strong>.</div>
+      </div>
+    </div>
+
+    <h2>2. Your Daily Opening &amp; Closing Shift Checklist</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Opening Your Shift (Morning)</h4>
+        <div class="check-item"><div class="check-box"></div><span>Type your name in the top-right <strong>Staff</strong> box.</span></div>
+        <div class="check-item"><div class="check-box"></div><span>Check the top dot is green (<strong>Synced</strong>) so yesterday&rsquo;s records and new student forms are fresh.</span></div>
+        <div class="check-item"><div class="check-box"></div><span>Open <span class="key-pill">Ledger &rarr; Shift</span> and enter your starting cash drawer float (for example &#8369;1,000).</span></div>
+        <div class="check-item"><div class="check-box"></div><span>Glance at <span class="key-pill">Food POS &rarr; Stock</span> to check if any drink or meal supplies are running low.</span></div>
+      </div>
+      <div class="card">
+        <h4>Closing Your Shift (Evening)</h4>
+        <div class="check-item"><div class="check-box"></div><span>Watch for the <strong>8:45 PM</strong> reminder banner and check out any remaining guests in <strong>Who&rsquo;s In</strong>.</span></div>
+        <div class="check-item"><div class="check-box"></div><span>Log any petty-cash expenses paid from the drawer under <span class="key-pill">Ledger &rarr; Record Expense</span>.</span></div>
+        <div class="check-item"><div class="check-box"></div><span>Count physical cash in the drawer and enter it in <span class="key-pill">Ledger &rarr; Close Shift</span> to verify expected vs. actual cash.</span></div>
+        <div class="check-item"><div class="check-box"></div><span>Export monthly CSVs whenever requested by the shop owner.</span></div>
+      </div>
+    </div>
+
+    <h2>3. Quick Counter Troubleshooting</h2>
     <table>
       <thead>
-        <tr><th>Platform</th><th>File Name</th><th>Notes</th></tr>
+        <tr><th style="width:32%;">If this happens&hellip;</th><th>What to do</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Can&rsquo;t find a student when checking in</strong></td>
+          <td>Confirm they submitted the Google Registration Form, then open <span class="key-pill">Study &rarr; Registrations</span> and tap <span class="key-pill">Sync Now</span>. Try searching by their last name, mobile number, or Student No.</td>
+        </tr>
+        <tr>
+          <td><strong>Shop Wi-Fi disconnects mid-shift</strong></td>
+          <td>Keep checking students in and ringing up orders normally! Everything is saved safely on your device and uploads to the Google Sheet once internet reconnects.</td>
+        </tr>
+        <tr>
+          <td><strong>A student forgot to check out before closing</strong></td>
+          <td>No panic&mdash;the timer stops automatically at that day&rsquo;s closing hour (9 PM Mon&ndash;Fri, 8 PM Sat&ndash;Sun) so they will never be overcharged overnight.</td>
+        </tr>
+        <tr>
+          <td><strong>Text feels too small or bright on a tablet</strong></td>
+          <td>Tap the <strong>Settings gear</strong> &rarr; <span class="key-pill">QR &amp; Display</span> to switch between <strong>Light / Dark</strong> mode or choose larger text sizing (up to 125%).</td>
+        </tr>
+        <tr>
+          <td><strong>A new Android app update banner appears</strong></td>
+          <td>Finish your current customer checkout, then tap <strong>Update APK</strong> to download and install the latest improvements without losing your local data.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="page-foot">
+      <span>Study Corner MNL &bull; Shift Routines &amp; Troubleshooting</span>
+      <span>Page 3 of 4</span>
+    </div>
+  </section>
+
+  <!-- PAGE 4: OWNER SETUP QUICK GUIDE, DOWNLOADS & NPAL SUPPORT -->
+  <section class="page">
+    <div class="masthead masthead-sm">
+      <img src="data:image/webp;base64,UklGRsoEAABXRUJQVlA4IL4EAADQJQCdASoAAcoAPlEok0YjoqIhJVNYIHAKCWlu8UAWwHr9xKjmXK7/bu2X+ycp1vLX/6xv1T+3eDl4A7xL+N/5f8pOJbx1/oP6J7P3W70U7jDiU5lX9Z883/h/w3o8+nP+p7h38y/pv/H4Ef9sRXBQQElMEBJTBASUwQElMEBJTBASUwQElMEBJSVS/1VvNNKuOsW+C54YhN/SAEEflVRgSUwPwPM48uXPrhSWx/1+aR9OT0mtURWPtAA4lGTNChQCyiANWYQZm2r+0RWPhKd9GDHgWiX85mucqkd5XWUfJbxFY+xOta/4Tp2bHVPSybMjEvXeA01KOWAnGhAXDzf9nqd/z7RAUSSo6WjUbghT/ucjrwNR43Sh6zWq1+YWx9oiwbyIgICSmCAkpggJKYICSmCAkpgXAAD+/7WQADE6mmuryx1g04D/NVpaay/qvGpxkydB22h7HgtrkyhK1GbB8WHwBExx7trARUROi23ToR8fKUD8iu/ST8haULf48c1eQI9xv5cRAOY8quuESMvKMUH7U47rSkZhaG2TmRRxi1PAAL4aKop8/Az95MmEXjVHBAVFMBi/T/R07+yV9xLq/TYLTR+sjvNmjPqtkdEoi9IWPapEt3v89PLw4vHuzsXW9GP07FJ7K7/9yhrhr/ChIT/d8/ZMTPG5rkT32/p5dngCDkQKQmq6yEZkR/PCXxfnqSctE3H7hN9ut70ZG8MC+YjTNvtkIe/GBjkM8z/LroqA1m0c1Nkq4n5v2ikjblQ/z1fGBslgza8wPXoC9VDjw1hg0o0/NBARfNT6YPhozxy1N4WlB5HckcWGr7pzEbL3IOFxhFd3Xd1XFussSp8Njq950K0a5GrB0Ri6xAlVebgsdE44UDJG17tVV0Lj3UaBNvriJYF1mF7sugQ1Qb3UMeBGdip4WuaSM8wmpMBhRXkIwymSWwz8rgze1AATfCV9HmDl+31Csxj6+5VyWbp0h/sL6Kcb2VH5/+X/js1ME0+/qgPL6c8SZWxU08Qi9PSrpvrWcBtsiUKXax2oDkkh4E84cg7/FB+qxgCO5Kar/Cgmi9z7KdMJ17mSL/YcBQ/R4xbyKzJeUrIh0AZJE3M6jtwFdLUesvdMkrL1Kdt9eNUsiesGaVMwGzPpzT75NyEQTmqUwLFkfw+W/cniyI1kg2Z8q6NQLTM4LB4v4V5h9nPSCsBs4GetXTVrCvjMQUU2DhDqwG2OuX/KqlUBjP/t3CJh1xxkHNM/M4IYg5Ff+x0XZMW0/fAZxgU8ns9SVNMWQynMihj7+zjvw4Vr/CYWHmeexf27SE/LDlDsHw21/M3zhrLcXBTnB+eqmpimJTkG9YuwrgL11ukbFX7mi/4RKcuMAumJcUvByofddy8QJ7LgEDbGCLTo/ZjsgC6nifinoB48TFYLuX5P+UbP3chJt8oFJn5ciiqZiW/6QDetTPvfwn8lU+v0S/UpBH5TlCkIK0syjymgP0D8XDDVkenmd9Utu7vAo2aOLfXUShJVUcp5ALcWqIWxbIAa5fhkodZG4PQ/gQy80vZLUuKShj5GB7l/byy5zg7bqrwZs/jEfxFJ0US3UadQeFlBXaKyU8lYOhOqO0bwd2gAAAAAAA==" alt="Logo" class="masthead-logo" />
+      <div>
+        <h1>Owner Setup, Downloads &amp; Support</h1>
+        <p>Connecting Your Google Sheet &amp; Form &bull; App Installers &bull; Direct nPal Contacts</p>
+      </div>
+    </div>
+
+    <h2>1. Connecting Your Google Sheet &amp; Registration Form (Owner Only)</h2>
+    <p style="font-size:8.2pt;color:#463529;">
+      Your shop&rsquo;s records live inside <strong>your own private Google Sheet</strong> with zero hosting fees. Once set up (about 10 minutes), every Windows PC and Android tablet stays automatically synced.
+    </p>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Using Your Existing Registration Sheet</h4>
+        <ul>
+          <li>Works automatically with both English and Tagalog form tabs (including <em>Form Responses 1</em> and <em>Mga Tugon sa Form 1</em>).</li>
+          <li>In your Sheet&rsquo;s top menu, click <strong>Study Corner &rarr; Setup Tabs &amp; Trigger</strong> to prepare your shop tabs safely without changing existing responses.</li>
+          <li><strong>Start from a Specific Row (e.g. Row 603):</strong> Enter your cutover row in the Sheet menu or inside <span class="key-pill">Settings &rarr; Sheet</span> so older test entries are skipped automatically.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Starting Fresh with a Brand-New Sheet</h4>
+        <ul>
+          <li>Open a blank Google Sheet and click <strong>Study Corner &rarr; Setup New Form &amp; All Tabs</strong> (or run the guided wizard inside <span class="key-pill">Settings &rarr; Sheet</span>).</li>
+          <li>The system automatically creates a ready-to-share 6-field <strong>Study Corner Registration</strong> Google Form and connects it directly to your app.</li>
+          <li>Paste your private link &amp; secret sync password once per device under <span class="key-pill">Settings &rarr; Sheet</span> and tap <strong>Test &amp; connect</strong>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="notice-box">
+      <strong>Updating Rates, Menu or Store QR Ph:</strong> Open the <strong>Settings gear</strong> anytime to edit hourly prices, weekday/weekend hours, menu items, or upload your shop&rsquo;s GCash / Maya / Bank <strong>QR Ph</strong> image. Changes sync to all devices automatically.
+    </div>
+
+    <h2>2. App Downloads &amp; Full Setup Instructions</h2>
+    <table>
+      <thead>
+        <tr><th style="width:28%;">Device</th><th style="width:32%;">Installer File</th><th>Where to Get It</th></tr>
       </thead>
       <tbody>
         <tr>
           <td><strong>Android Tablet / Phone</strong></td>
-          <td><code>Study-Corner-POS.apk</code></td>
-          <td>Signed release APK with automatic in-app update notices (<code>version.json</code>).</td>
+          <td><strong>Study-Corner-POS.apk</strong></td>
+          <td>Signed Android build with automatic in-app update prompts.</td>
         </tr>
         <tr>
           <td><strong>Windows Counter PC</strong></td>
-          <td><code>Study-Corner-POS-Setup.exe</code> / <code>.msi</code></td>
-          <td>Native desktop installer with local SQLite storage and keyboard/mouse layout.</td>
+          <td><strong>Study-Corner-POS-Setup.exe</strong> or <strong>.msi</strong></td>
+          <td>Native desktop counter app&mdash;works fully offline with local backup.</td>
         </tr>
       </tbody>
     </table>
-    <p style="font-size:8pt;line-height:1.6;">
-      <strong>Download Latest Build:</strong> <a href="https://github.com/cGradying/Study-Corner/releases/tag/latest" style="color:#8B3A00;text-decoration:underline;">https://github.com/cGradying/Study-Corner/releases/tag/latest</a><br />
-      <strong>Apps Script Setup Guide:</strong> <a href="https://github.com/cGradying/Study-Corner/blob/main/apps-script/SETUP.md" style="color:#8B3A00;text-decoration:underline;">https://github.com/cGradying/Study-Corner/blob/main/apps-script/SETUP.md</a>
+    <p style="font-size:8.1pt;line-height:1.65;">
+      <strong>Latest App Downloads:</strong> <a href="https://github.com/cGradying/Study-Corner/releases/tag/latest" style="color:#8B3A00;text-decoration:underline;">https://github.com/cGradying/Study-Corner/releases/tag/latest</a><br />
+      <strong>Step-by-Step Sheet Setup:</strong> <a href="https://github.com/cGradying/Study-Corner/blob/main/apps-script/SETUP.md" style="color:#8B3A00;text-decoration:underline;">https://github.com/cGradying/Study-Corner/blob/main/apps-script/SETUP.md</a>
     </p>
 
-    <h2>3. nPal Support &amp; Representative Contacts</h2>
+    <h2>3. Need Help? Contact nPal Anytime</h2>
+    <p style="font-size:8.2pt;color:#463529;">
+      During your 1-month concierge trial and beyond, reach out anytime for quick staff walkthroughs, workflow adjustments, or technical assistance:
+    </p>
     <div class="grid-2">
       <div class="card">
         <h4>Janvin D. Salvador &mdash; Founder, nPal</h4>
-        <p style="margin:0;font-size:8.2pt;color:#3A291C;">
+        <p style="margin:0;font-size:8.2pt;color:#3A291C;line-height:1.55;">
           Mobile: <strong class="tabular">0992 160 6393</strong><br />
-          Email: <code>janvinsalvador@gmail.com</code>
+          Email: <a href="mailto:janvinsalvador@gmail.com" style="color:#8B3A00;text-decoration:none;">janvinsalvador@gmail.com</a>
         </p>
       </div>
       <div class="card">
         <h4>Mark Aaron C. Teves &mdash; Co-Founder, nPal</h4>
-        <p style="margin:0;font-size:8.2pt;color:#3A291C;">
+        <p style="margin:0;font-size:8.2pt;color:#3A291C;line-height:1.55;">
           Mobile: <strong class="tabular">0976 353 1676</strong><br />
-          Email: <code>markaaronteves2@gmail.com</code>
+          Email: <a href="mailto:markaaronteves2@gmail.com" style="color:#8B3A00;text-decoration:none;">markaaronteves2@gmail.com</a>
         </p>
       </div>
     </div>
-    <p style="margin-top:6px;font-size:8pt;color:#4A3A2E;">
-      <strong>Team Email:</strong> <code>npals.team@gmail.com</code> &bull; Built and maintained by <strong>nPal</strong> for Study Corner MNL.
+    <p style="margin-top:6px;font-size:8.1pt;color:#463529;">
+      <strong>Team Email:</strong> <a href="mailto:npals.team@gmail.com" style="color:#8B3A00;font-weight:700;text-decoration:none;">npals.team@gmail.com</a> &bull; Crafted by <strong>nPal</strong> for Study Corner MNL.
     </p>
 
     <div class="page-foot">
-      <span>Study Corner MNL &bull; Downloads &amp; nPal Support</span>
+      <span>Study Corner MNL &bull; Owner Setup &amp; Support</span>
       <span>Page 4 of 4</span>
     </div>
   </section>
