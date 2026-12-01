@@ -173,7 +173,7 @@ pub fn atomic<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> 
     }
 }
 
-fn migrate(conn: &Connection) -> Result<()> {
+pub(crate) fn migrate(conn: &Connection) -> Result<()> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version < 1 {
         atomic(conn, || {

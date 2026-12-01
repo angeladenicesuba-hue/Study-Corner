@@ -493,6 +493,41 @@ pub fn op_close_shift(
     Ok(json!({ "shift": shift, "backupFile": "" }))
 }
 
+// ---------- deleting ----------
+
+/// Deletes a student. Their past visits, plans and receipts stay in the ledger.
+pub fn op_delete_student(conn: &Connection, id: &str) -> Result<Value> {
+    let student = db::get(conn, "students", id)?.ok_or("Student not found")?;
+    if db::list_where(conn, "visits", "customerId", id)?.iter().any(|v| v["status"] == "active") {
+        return Err(format!("{} is checked in. Time them out first.", s(&student, "name")).into());
+    }
+    db::soft_delete(conn, "students", id)?;
+    Ok(json!({ "removed": id }))
+}
+
+/// Deletes a receipt with its lines and payments, and puts back the stock it used.
+pub fn op_delete_sale(conn: &Connection, id: &str) -> Result<Value> {
+    db::get(conn, "sales", id)?.ok_or("Receipt not found")?;
+    db::atomic(conn, || {
+        for tbl in ["sale_lines", "payments"] {
+            for row in db::list_where(conn, tbl, "saleId", id)? {
+                db::soft_delete(conn, tbl, &s(&row, "id"))?;
+            }
+        }
+        for mv in db::list_where(conn, "stock_moves", "refId", id)? {
+            db::soft_delete(conn, "stock_moves", &s(&mv, "id"))?;
+        }
+        db::soft_delete(conn, "sales", id)?;
+        Ok(json!({ "removed": id }))
+    })
+}
+
+pub fn op_delete_expense(conn: &Connection, id: &str) -> Result<Value> {
+    db::get(conn, "expenses", id)?.ok_or("Expense not found")?;
+    db::soft_delete(conn, "expenses", id)?;
+    Ok(json!({ "removed": id }))
+}
+
 // ---------- ledger & csv ----------
 
 fn paid_sales_in(conn: &Connection, period: &str) -> Result<Vec<Value>> {
@@ -781,8 +816,29 @@ pub fn open_shift(db: Db, opened_by: String, opening_cash: i64) -> CmdResult {
 }
 
 #[tauri::command]
-pub fn close_shift(db: Db, closed_by: String, counted_cash: i64, notes: Option<String>) -> CmdResult {
-    with(&db, |c| op_close_shift(c, &now(c)?, &closed_by, counted_cash, notes))
+pub fn delete_student(db: Db, id: String) -> CmdResult {
+    with(&db, |c| op_delete_student(c, &id))
+}
+
+#[tauri::command]
+pub fn delete_sale(db: Db, id: String) -> CmdResult {
+    with(&db, |c| op_delete_sale(c, &id))
+}
+
+#[tauri::command]
+pub fn delete_expense(db: Db, id: String) -> CmdResult {
+    with(&db, |c| op_delete_expense(c, &id))
+}
+
+#[tauri::command]
+pub fn close_shift(db: Db, dir: State<crate::backup::BackupDir>, closed_by: String, counted_cash: i64, notes: Option<String>) -> CmdResult {
+    let mut out = with(&db, |c| op_close_shift(c, &now(c)?, &closed_by, counted_cash, notes))?;
+    // The shift is saved either way; a failed copy only leaves backupFile empty.
+    if let Ok(conn) = db.lock() {
+        let name = now(&conn).and_then(|t| crate::backup::make(&conn, &dir.0, &t, "shift-close"));
+        out["backupFile"] = json!(name.unwrap_or_default());
+    }
+    Ok(out)
 }
 
 #[tauri::command]
@@ -880,6 +936,28 @@ mod tests {
         ExpenseInput {
             category: category.into(), amount, method: method.into(), note: None, staff_name: "Ana".into(),
         }
+    }
+
+    #[test]
+    fn deleting_students_and_expenses() {
+        let c = conn();
+        let ben = seed_student(&c, "Ben");
+        let mut input = time_in_input(Some(id(&ben)), "Ben");
+        input.allow_outside_hours = Some(true);
+        let visit = op_time_in(&c, DAY, input).unwrap();
+        let err = op_delete_student(&c, &id(&ben)).unwrap_err().to_string();
+        assert!(err.contains("checked in"), "{err}");
+
+        db::update(&c, "visits", &id(&visit), &json!({ "status": "checked_out" })).unwrap();
+        op_delete_student(&c, &id(&ben)).unwrap();
+        assert!(db::get(&c, "students", &id(&ben)).unwrap().is_none());
+        assert!(db::get(&c, "visits", &id(&visit)).unwrap().is_some(), "history stays");
+        assert!(op_delete_student(&c, &id(&ben)).is_err());
+
+        let e = op_add_expense(&c, DAY, expense(300, "cash", "Supplies")).unwrap();
+        op_delete_expense(&c, &id(&e)).unwrap();
+        let ledger = op_get_ledger(&c, DAY, None).unwrap();
+        assert_eq!(ledger["totalExpenses"], 0);
     }
 
     #[test]

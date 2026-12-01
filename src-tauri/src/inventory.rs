@@ -364,6 +364,24 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_receipt_puts_its_stock_back_and_leaves_the_ledger() {
+        use crate::commands::{op_delete_sale, op_get_ledger};
+        let c = db::open_in_memory().unwrap();
+        let stock = |c: &Connection| by_name(&op_list_inventory(c).unwrap(), "Pancit Canton pack")["stock"].as_i64().unwrap();
+        let before = stock(&c);
+        sell(&c, &db::seed_product_id(18), "Pancit Canton", 3, 25);
+        assert_eq!(stock(&c), before - 3);
+        let sale_id = s(&db::list(&c, "sales").unwrap()[0], "id");
+
+        op_delete_sale(&c, &sale_id).unwrap();
+        assert_eq!(stock(&c), before);
+        let ledger = op_get_ledger(&c, NOW, Some("2026-11".into())).unwrap();
+        assert_eq!((ledger["grossSales"].as_i64(), ledger["sales"].as_array().unwrap().len()), (Some(0), 0));
+        assert!(db::list(&c, "sale_lines").unwrap().is_empty() && db::list(&c, "payments").unwrap().is_empty());
+        assert!(op_delete_sale(&c, &sale_id).is_err(), "already deleted");
+    }
+
+    #[test]
     fn bad_inputs_are_rejected() {
         let c = db::open_in_memory().unwrap();
         assert!(op_save_material(&c, MaterialInput { id: None, name: " ".into(), unit: None, low_at: None }).is_err());
