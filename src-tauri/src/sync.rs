@@ -413,19 +413,22 @@ fn link_student(conn: &Connection, student_id: &str, form: &Record, form_row: Op
 }
 
 /// Older app versions gave each device its own id for the same form row. Keep the earliest
-/// student of each form row (same choice on every device), move visits and plans to it,
-/// fill its empty fields from the others, and delete the others.
+/// student of each form row and name (same choice on every device), move visits and plans to
+/// it, fill its empty fields from the others, and delete the others. The name must match too:
+/// a row number from a previously linked sheet can point at a different person.
 fn merge_same_registration(conn: &Connection) -> db::Result<()> {
     let mut stmt = conn.prepare(
-        "SELECT id FROM students WHERE deleted = 0 AND form_row IN
-           (SELECT form_row FROM students WHERE deleted = 0 AND form_row IS NOT NULL GROUP BY form_row HAVING COUNT(*) > 1)
-         ORDER BY form_row, created_at, id",
+        "SELECT id FROM students WHERE deleted = 0 AND (form_row, lower(trim(name))) IN
+           (SELECT form_row, lower(trim(name)) FROM students WHERE deleted = 0 AND form_row IS NOT NULL
+            GROUP BY form_row, lower(trim(name)) HAVING COUNT(*) > 1)
+         ORDER BY form_row, lower(trim(name)), created_at, id",
     )?;
     let ids: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     let mut keeper: Option<Value> = None;
     for id in ids {
         let Some(student) = db::get(conn, "students", &id)? else { continue };
-        let Some(keep) = keeper.as_ref().filter(|k| k["formRow"] == student["formRow"]) else {
+        let same = |k: &Value| k["formRow"] == student["formRow"] && text(&k["name"]).trim().to_lowercase() == text(&student["name"]).trim().to_lowercase();
+        let Some(keep) = keeper.as_ref().filter(|k| same(k)) else {
             keeper = Some(student);
             continue;
         };
@@ -441,7 +444,7 @@ fn merge_same_registration(conn: &Connection) -> db::Result<()> {
         }
         for tbl in ["visits", "plan_subs"] {
             for row in db::list_where(conn, tbl, "customerId", &id)? {
-                db::update(conn, tbl, row["id"].as_str().unwrap_or_default(), &json!({ "customerId": keep_id }))?;
+                db::update(conn, tbl, row["id"].as_str().unwrap_or_default(), &json!({ "customerId": keep_id, "customerName": keep["name"] }))?;
             }
         }
         db::soft_delete(conn, "students", &id)?;
@@ -1021,7 +1024,11 @@ pub fn resolve(db: &Mutex<Connection>, id: &str, action: &str, student_id: Optio
                 link_student(&conn, &target, &form, form_row)?;
             }
             "new" => {
-                create_student(&conn, &form, form_row)?;
+                // The stable id may belong to a student deleted earlier: staff asked for it back.
+                let s = create_student(&conn, &form, form_row)?;
+                if s["deleted"] == true {
+                    db::update(&conn, "students", s["id"].as_str().unwrap_or_default(), &json!({ "deleted": false }))?;
+                }
             }
             "dismiss" => {}
             other => return Err(format!("Unknown action: {other}").into()),
@@ -1606,6 +1613,16 @@ mod tests {
         assert_eq!(local(&db, "plan_subs", plan["id"].as_str().unwrap())["customerId"], keep_id);
         assert_eq!(live_sheet_students(&fake), 1);
         assert_eq!(fake.row("Students", dup_id)["deleted"], true);
+        assert_eq!(local(&db, "visits", visit["id"].as_str().unwrap())["customerName"], "Ana Lim");
+    }
+
+    #[test]
+    fn same_form_row_with_different_names_is_not_merged() {
+        let (db, _) = setup();
+        put(&db, "students", json!({ "name": "Maria Santos", "formRow": 5, "isMember": 0, "createdAt": "2026-10-01T01:00:00.000Z" }));
+        put(&db, "students", json!({ "name": "Juan Dela Cruz", "formRow": 5, "isMember": 0, "createdAt": "2026-11-20T01:00:00.000Z" }));
+        run(&db, &mut Fake::default()).unwrap();
+        assert_eq!(live_students(&db).len(), 2, "a row number from an old sheet is not the same person");
     }
 
     #[test]
