@@ -10,7 +10,7 @@ import {
   SaleLine,
   SaleRecord,
 } from '@shared/types';
-import { formatPeso } from '@shared/billing';
+import { formatPeso, manilaToday } from '@shared/billing';
 import { api, RoomHours, RoomSaleResult } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
 
@@ -42,10 +42,6 @@ const STATUS_BADGE: Record<RoomStatus, string> = {
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
-
-function manilaToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
-}
 
 function addDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);

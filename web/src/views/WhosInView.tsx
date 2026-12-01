@@ -27,6 +27,8 @@ import {
   formatPeso,
   isPlanActiveOnDate,
   isWithinOperatingHours,
+  manilaToday,
+  formatManila,
 } from '@shared/billing';
 import { api, StudentHit } from '../api';
 import { StudentSearchPicker } from './StudentsView';
@@ -125,7 +127,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   };
 
   const now = new Date();
-  const todayYmd = now.toISOString().slice(0, 10);
+  const todayYmd = manilaToday(now);
   const todayHours = hoursForDate(settings, now);
   const withinHours = isWithinOperatingHours(now, todayHours.open, todayHours.close);
 
@@ -326,7 +328,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                   <div>
                     <h3 className="text-base font-bold text-slate-900">{v.customerName}</h3>
                     <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                      In {new Date(v.timeIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      In {formatManila(v.timeIn)}
                       {v.notes ? ` · ${v.notes}` : ''}
                     </p>
                   </div>

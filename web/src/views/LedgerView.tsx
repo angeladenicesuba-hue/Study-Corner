@@ -9,7 +9,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import { formatPeso } from '@shared/billing';
+import { formatPeso, manilaToday, formatManila } from '@shared/billing';
 import { api, LedgerResponse } from '../api';
 import { LedgerCharts } from '../components/LedgerCharts';
 
@@ -33,7 +33,7 @@ interface LedgerViewProps {
 }
 
 export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
-  const [period, setPeriod] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [period, setPeriod] = useState<string>(() => manilaToday());
   const [data, setData] = useState<LedgerResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [activePanel, setActivePanel] = useState<'none' | 'expense' | 'shift'>('none');
@@ -104,7 +104,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
     loadLedger(period);
   };
 
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const todayYmd = manilaToday();
   const currentMonthYm = todayYmd.slice(0, 7);
 
   const handleExportCsv = async (type: 'sales' | 'payments' | 'expenses') => {
@@ -431,7 +431,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
             <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-3 tabular-nums">
               <div className="text-xs text-slate-700 space-y-1">
                 <div>
-                  Opened: <span className="font-bold text-slate-900">{new Date(data.currentShift.openedAt).toLocaleString()}</span>
+                  Opened: <span className="font-bold text-slate-900">{formatManila(data.currentShift.openedAt, true)}</span>
                 </div>
                 <div>
                   Starting Cash: <span className="font-bold text-slate-900">{formatPeso(data.currentShift.openingCash)}</span>
@@ -588,7 +588,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                       <tr key={s.id} className="hover:bg-slate-50">
                         <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">{s.receiptNo}</td>
                         <td className="py-2.5 pr-3 text-slate-600">
-                          {new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatManila(s.createdAt)}
                         </td>
                         <td className="py-2.5 pr-3 font-semibold text-slate-900">
                           {s.customerName}
@@ -631,7 +631,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                   {data.expenses.map((ex) => (
                     <tr key={ex.id} className="hover:bg-slate-50">
                       <td className="py-2.5 pr-3 text-slate-600">
-                        {new Date(ex.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {formatManila(ex.createdAt)}
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-slate-900">{ex.category}</td>
                       <td className="py-2.5 pr-3 text-slate-700">{ex.note || '—'}</td>

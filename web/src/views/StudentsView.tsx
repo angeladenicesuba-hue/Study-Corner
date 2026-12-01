@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { Customer, PlanSub } from '@shared/types';
-import { isPlanActiveOnDate } from '@shared/billing';
+import { isPlanActiveOnDate, manilaToday } from '@shared/billing';
 import { api, SheetStatus, StudentHit } from '../api';
 
 export function useStudentSearch(
@@ -101,7 +101,7 @@ export const StudentSearchPicker: React.FC<StudentSearchPickerProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const todayYmd = manilaToday();
   const { results, loading, searched } = useStudentSearch(
     query,
     customers,
@@ -307,7 +307,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [timeInError, setTimeInError] = useState('');
 
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const todayYmd = manilaToday();
   const hasQuery = search.trim().length > 0;
   const { results: fuzzyResults, loading: searching, searched } = useStudentSearch(
     search,

@@ -13,6 +13,7 @@ import {
   computePlanEndDate,
   formatPeso,
   isPlanActiveOnDate,
+  manilaToday,
 } from '@shared/billing';
 import { api, StudentHit } from '../api';
 import { StudentSearchPicker, useStudentSearch } from './StudentsView';
@@ -41,7 +42,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [memberCardNo, setMemberCardNo] = useState('');
   const [isMember, setIsMember] = useState(false);
   const [selectedPlanType, setSelectedPlanType] = useState<'weekly' | 'semi_month' | 'monthly'>('weekly');
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(() => manilaToday());
   const [search, setSearch] = useState('');
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [directoryError, setDirectoryError] = useState<string>('');
@@ -66,7 +67,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     settings.plans.find((p) => p.type === selectedPlanType) || settings.plans[0];
   const planPrice = isMember ? selectedPlan.member : selectedPlan.nonMember;
   const computedEnd = computePlanEndDate(startDate, selectedPlan.days);
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const todayYmd = manilaToday();
 
   const handleStartPlanSale = (e: React.FormEvent) => {
     e.preventDefault();

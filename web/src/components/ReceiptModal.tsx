@@ -1,7 +1,7 @@
 import React from 'react';
 import { Printer, CheckCircle, X } from 'lucide-react';
 import { AppSettings, SaleRecord } from '@shared/types';
-import { formatPeso } from '@shared/billing';
+import { formatPeso, formatManila } from '@shared/billing';
 
 interface ReceiptModalProps {
   sale: SaleRecord;
@@ -50,7 +50,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, settings, onCl
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Date</span>
-                <span className="text-slate-800">{new Date(sale.createdAt).toLocaleString()}</span>
+                <span className="text-slate-800">{formatManila(sale.createdAt, true)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Customer</span>
