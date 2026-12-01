@@ -156,6 +156,12 @@ export type RecordSaleInput = {
   };
 };
 
+export interface BackupFile {
+  name: string;
+  bytes: number;
+  savedAt: string;
+}
+
 // Rust commands reject with a plain string; wrap it so `err.message` works in the UI.
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -207,6 +213,16 @@ export const api = {
   }) => call<Product>('save_product', { input }),
 
   removeProduct: (id: string) => call<{ removed: string }>('remove_product', { id }),
+
+  deleteStudent: (id: string) => call<{ removed: string }>('delete_student', { id }),
+  deleteSale: (id: string) => call<{ removed: string }>('delete_sale', { id }),
+  deleteExpense: (id: string) => call<{ removed: string }>('delete_expense', { id }),
+
+  listBackups: () => call<BackupFile[]>('list_backups'),
+  backupNow: () => call<BackupFile[]>('backup_now'),
+  restoreBackup: (name: string) =>
+    call<{ restored: string; safetyCopy: string; backups: BackupFile[] }>('restore_backup', { name }),
+  exportBackup: (name: string) => call<{ path: string }>('export_backup', { name }),
 
   addCustomItemToVisit: (visitId: string, label: string, amount: number) =>
     call<Visit>('add_custom_item_to_visit', { visitId, label, amount }),

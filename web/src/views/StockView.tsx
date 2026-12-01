@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { PackagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { InventoryData, Material, Product, StockStatus } from '@shared/types';
 import { api } from '../api';
+import { ConfirmDialog, ConfirmRequest } from '../components/ConfirmDialog';
 
 const UNITS = ['pcs', 'pack', 'ml', 'L', 'g', 'kg'];
 const METHODS = [
@@ -33,6 +34,7 @@ export const StockView: React.FC<StockViewProps> = ({ inventory, products, staff
   const [filter, setFilter] = useState<'all' | 'attention'>('all');
   const [panel, setPanel] = useState<Panel>(null);
   const [error, setError] = useState('');
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
   if (!inventory) {
     return <p className="py-10 text-center text-sm text-slate-600">Loading stock…</p>;
@@ -174,9 +176,14 @@ export const StockView: React.FC<StockViewProps> = ({ inventory, products, staff
                       material={m}
                       onCancel={() => setPanel(null)}
                       onSave={(input) => run(() => api.saveMaterial({ ...input, id: m.id }))}
-                      onRemove={() => {
-                        if (window.confirm(`Remove ${m.name}? Products stop using it.`)) run(() => api.removeMaterial(m.id));
-                      }}
+                      onRemove={() =>
+                        setConfirm({
+                          title: `Remove ${m.name}?`,
+                          message: 'Menu items stop using it and its stock history is hidden.',
+                          confirmLabel: 'Remove material',
+                          onConfirm: () => run(() => api.removeMaterial(m.id)),
+                        })
+                      }
                     />
                   )}
                 </li>
@@ -187,6 +194,7 @@ export const StockView: React.FC<StockViewProps> = ({ inventory, products, staff
       </section>
 
       <ProductUsage inventory={inventory} products={products} onSaved={onChanged} />
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 };

@@ -11,11 +11,13 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Trash2,
   X,
 } from 'lucide-react';
 import { Customer, PlanSub } from '@shared/types';
 import { isPlanActiveOnDate, manilaToday } from '@shared/billing';
 import { api, SheetStatus, StudentHit } from '../api';
+import { ConfirmDialog, ConfirmRequest } from '../components/ConfirmDialog';
 
 export function useStudentSearch(
   query: string,
@@ -306,6 +308,26 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [timeInError, setTimeInError] = useState('');
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  // Search results come from Rust and are not re-fetched on refresh, so hide deleted ones here.
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+
+  const askDelete = (c: Customer) =>
+    setConfirm({
+      title: `Delete ${c.name}?`,
+      message: (
+        <>
+          They are removed from this list and from the sheet on next sync. Their past visits, plans and
+          receipts stay in the Ledger. This cannot be undone here.
+        </>
+      ),
+      confirmLabel: 'Delete student',
+      onConfirm: async () => {
+        await api.deleteStudent(c.id);
+        setDeletedIds((prev) => new Set(prev).add(c.id));
+        onRefresh();
+      },
+    });
 
   const todayYmd = manilaToday();
   const hasQuery = search.trim().length > 0;
@@ -326,7 +348,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     return map;
   }, [planSubs, todayYmd]);
 
-  const activeList: Customer[] = hasQuery ? fuzzyResults : customers;
+  const activeList: Customer[] = (hasQuery ? fuzzyResults : customers).filter((c) => !deletedIds.has(c.id));
   const displayedCustomers = useMemo(
     () => activeList.slice(0, visibleLimit),
     [activeList, visibleLimit]
@@ -644,7 +666,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     )}
                   </div>
 
-                  <div className="shrink-0">
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => askDelete(c)}
+                      aria-label={`Delete ${c.name}`}
+                      title={`Delete ${c.name}`}
+                      className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       disabled={isBusy}
@@ -673,6 +704,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           </div>
         )}
       </section>
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 };
