@@ -362,31 +362,6 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                   </div>
                 </div>
 
-                {/* Ordered Food Items */}
-                {v.foodItems.length > 0 && (
-                  <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 pt-2 text-xs">
-                    {v.foodItems.map((f) => (
-                      <li key={f.id} className="flex items-center justify-between py-1.5 text-slate-800">
-                        <span>
-                          <span className="font-semibold tabular-nums">{f.qty}×</span> {f.itemName}
-                        </span>
-                        <div className="flex items-center gap-2 tabular-nums">
-                          <span className="font-semibold text-slate-900">{formatPeso(f.amount)}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveFood(v.id, f.id)}
-                            className="rounded p-0.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                            title={`Remove ${f.itemName}`}
-                            aria-label={`Remove ${f.itemName}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
                 {/* Inline Quick Add Food Picker */}
                 {isFoodOpen && (
                   <div className="mt-3 border-t border-slate-200 pt-3">
@@ -413,14 +388,40 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                           key={p.id}
                           type="button"
                           onClick={() => handleAddFood(v.id, p.id)}
+                          title={p.name}
                           className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-left text-xs hover:border-blue-500 hover:bg-blue-50"
                         >
-                          <span className="font-medium text-slate-900 truncate pr-1">{p.name}</span>
+                          <span className="line-clamp-2 pr-1 font-medium leading-tight text-slate-900">{p.name}</span>
                           <span className="shrink-0 font-bold text-blue-700 tabular-nums">{formatPeso(p.price)}</span>
                         </button>
                       ))}
                     </div>
                   </div>
+                )}
+
+                {/* Ordered Food Items */}
+                {v.foodItems.length > 0 && (
+                  <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 pt-2 text-xs">
+                    {v.foodItems.map((f) => (
+                      <li key={f.id} className="flex items-center justify-between py-1.5 text-slate-800">
+                        <span>
+                          <span className="font-semibold tabular-nums">{f.qty}×</span> {f.itemName}
+                        </span>
+                        <div className="flex items-center gap-2 tabular-nums">
+                          <span className="font-semibold text-slate-900">{formatPeso(f.amount)}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFood(v.id, f.id)}
+                            className="rounded p-0.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                            title={`Remove ${f.itemName}`}
+                            aria-label={`Remove ${f.itemName}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
 
