@@ -49,7 +49,12 @@ fn stamp(candidates: &[&Value], fallback: &str) -> String {
     fallback.to_string()
 }
 
-fn put_new(conn: &Connection, tbl: &str, row: Value, ts: &str) -> Result<String> {
+/// `source` is the old record (plus its parent and position for child rows): every device that
+/// imports the same old data derives the same id, so the sheet doesn't get one copy per device.
+fn put_new(conn: &Connection, tbl: &str, mut row: Value, ts: &str, source: &str) -> Result<String> {
+    if row.get("id").is_none() {
+        row["id"] = json!(db::stable_id(&format!("legacy:{tbl}:{source}")));
+    }
     let stored = db::put_at(conn, tbl, &row, Some(ts))?;
     Ok(stored["id"].as_str().unwrap_or_default().to_string())
 }
@@ -88,12 +93,12 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                         e["id"].as_str().unwrap_or_default().to_string()
                     } else {
                         res.products += 1;
-                        put_new(conn, "products", row, &now)?
+                        put_new(conn, "products", row, &now, &p.to_string())?
                     }
                 }
                 None => {
                     res.products += 1;
-                    put_new(conn, "products", row, &now)?
+                    put_new(conn, "products", row, &now, &p.to_string())?
                 }
             };
             if let Some(old) = p["id"].as_i64() {
@@ -107,7 +112,7 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                 "name": &c["name"], "memberCardNo": &c["memberCardNo"], "isMember": &c["isMember"],
                 "phone": &c["phone"], "createdAt": &c["createdAt"]
             });
-            let id = put_new(conn, "students", row, &stamp(&[&c["createdAt"]], &now))?;
+            let id = put_new(conn, "students", row, &stamp(&[&c["createdAt"]], &now), &c.to_string())?;
             if let Some(old) = c["id"].as_i64() {
                 students.insert(old, id);
             }
@@ -122,7 +127,7 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                 "startDate": &p["startDate"], "endDate": &p["endDate"], "price": &p["price"],
                 "isMember": &p["isMember"], "active": &p["active"]
             });
-            let id = put_new(conn, "plan_subs", row, &stamp(&[&p["startDate"]], &now))?;
+            let id = put_new(conn, "plan_subs", row, &stamp(&[&p["startDate"]], &now), &p.to_string())?;
             if let Some(old) = p["id"].as_i64() {
                 plans.insert(old, id);
             }
@@ -137,14 +142,14 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                 "timeOut": &v["timeOut"], "status": &v["status"], "notes": &v["notes"]
             });
             let visit_ts = stamp(&[&v["timeOut"], &v["timeIn"]], &now);
-            let visit_id = put_new(conn, "visits", row, &visit_ts)?;
+            let visit_id = put_new(conn, "visits", row, &visit_ts, &v.to_string())?;
             res.visits += 1;
-            for f in items(v, "foodItems") {
+            for (i, f) in items(v, "foodItems").iter().enumerate() {
                 let row = json!({
                     "visitId": &visit_id, "productId": remap(&products, &f["productId"]).unwrap_or_default(),
                     "itemName": &f["itemName"], "qty": &f["qty"], "unitPrice": &f["unitPrice"], "amount": &f["amount"]
                 });
-                put_new(conn, "visit_items", row, &visit_ts)?;
+                put_new(conn, "visit_items", row, &visit_ts, &format!("{visit_id}:{i}:{f}"))?;
                 res.visit_items += 1;
             }
         }
@@ -157,22 +162,22 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                 "minutesStayed": &s["minutesStayed"], "subtotal": &s["subtotal"], "discount": &s["discount"],
                 "total": &s["total"], "status": &s["status"]
             });
-            let sale_id = put_new(conn, "sales", row, &ts)?;
+            let sale_id = put_new(conn, "sales", row, &ts, &s.to_string())?;
             res.sales += 1;
-            for l in items(s, "lines") {
+            for (i, l) in items(s, "lines").iter().enumerate() {
                 let row = json!({
                     "saleId": &sale_id, "type": &l["type"], "item": &l["item"], "qty": &l["qty"],
                     "unitPrice": &l["unitPrice"], "amount": &l["amount"]
                 });
-                put_new(conn, "sale_lines", row, &ts)?;
+                put_new(conn, "sale_lines", row, &ts, &format!("{sale_id}:{i}:{l}"))?;
                 res.sale_lines += 1;
             }
-            for p in items(s, "payments") {
+            for (i, p) in items(s, "payments").iter().enumerate() {
                 let row = json!({
                     "saleId": &sale_id, "method": &p["method"], "amount": &p["amount"],
                     "tendered": &p["tendered"], "refNo": &p["refNo"]
                 });
-                put_new(conn, "payments", row, &ts)?;
+                put_new(conn, "payments", row, &ts, &format!("{sale_id}:{i}:{p}"))?;
                 res.payments += 1;
             }
         }
@@ -182,7 +187,7 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                 "createdAt": &e["createdAt"], "category": &e["category"], "amount": &e["amount"],
                 "method": &e["method"], "note": &e["note"], "staffName": &e["staffName"]
             });
-            put_new(conn, "expenses", row, &stamp(&[&e["createdAt"]], &now))?;
+            put_new(conn, "expenses", row, &stamp(&[&e["createdAt"]], &now), &e.to_string())?;
             res.expenses += 1;
         }
 
@@ -192,7 +197,7 @@ pub fn import_local_storage(conn: &Connection, state_json: &str, outbox_json: Op
                 "closedBy": &s["closedBy"], "openingCash": &s["openingCash"], "countedCash": &s["countedCash"],
                 "expectedCash": &s["expectedCash"], "notes": &s["notes"]
             });
-            put_new(conn, "shifts", row, &stamp(&[&s["closedAt"], &s["openedAt"]], &now))?;
+            put_new(conn, "shifts", row, &stamp(&[&s["closedAt"], &s["openedAt"]], &now), &s.to_string())?;
             res.shifts += 1;
         }
 
@@ -338,6 +343,20 @@ mod tests {
 
         assert!(!pending_outbox(&c, 1000).unwrap().is_empty(), "imported rows are queued for the sheet");
         assert!(db::get_meta(&c, "import_done").unwrap().is_some());
+    }
+
+    #[test]
+    fn two_devices_importing_the_same_old_data_get_the_same_ids() {
+        let ids = |tbl: &str| {
+            let c = db::open_in_memory().unwrap();
+            import_local_storage(&c, &old_state().to_string(), None).unwrap();
+            let mut ids: Vec<String> = list(&c, tbl).unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
+            ids.sort();
+            ids
+        };
+        for tbl in ["students", "plan_subs", "visits", "visit_items", "sales", "sale_lines", "payments", "expenses", "shifts", "products"] {
+            assert_eq!(ids(tbl), ids(tbl), "{tbl}");
+        }
     }
 
     #[test]

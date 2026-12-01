@@ -161,8 +161,6 @@ pub enum Match {
     New,
     /// Only the name resembles these students: staff must confirm.
     PossibleDuplicate { candidates: Vec<String> },
-    /// Same email or mobile as an earlier form row (index into the input).
-    DuplicateOfRow(usize),
 }
 
 fn get<'a>(r: &'a Record, k: &str) -> &'a str {
@@ -180,8 +178,8 @@ fn keys(r: &Record) -> [Option<String>; 3] {
 fn name_similar(a: &str, b: &str) -> bool {
     let (ta, tb) = (tokens(a), tokens(b));
     let (short, long) = if ta.len() <= tb.len() { (ta, tb) } else { (tb, ta) };
-    short.len() >= 2
-        && short.iter().all(|s| long.iter().any(|l| l == s || (s.len() >= 4 && edit_distance(s, l) <= max_typos(s).min(1))))
+    (!short.is_empty() && short == long)
+        || short.len() >= 2 && short.iter().all(|s| long.iter().any(|l| l == s || (s.len() >= 4 && edit_distance(s, l) <= max_typos(s).min(1))))
 }
 
 fn fill_for(form: &Record, student: &Record) -> Record {
@@ -208,30 +206,22 @@ fn fill_for(form: &Record, student: &Record) -> Record {
         .collect()
 }
 
-pub fn match_rows(forms: &[Record], students: &[Record]) -> Vec<Match> {
-    let student_keys: Vec<_> = students.iter().map(keys).collect();
-    let form_keys: Vec<_> = forms.iter().map(keys).collect();
-    let shares_contact = |a: &[Option<String>; 3], b: &[Option<String>; 3]| (0..2).any(|k| a[k].is_some() && a[k] == b[k]);
-
-    (0..forms.len())
-        .map(|i| {
-            if let Some(j) = (0..i).find(|&j| shares_contact(&form_keys[j], &form_keys[i])) {
-                return Match::DuplicateOfRow(j);
-            }
-            for k in 0..3 {
-                let Some(key) = &form_keys[i][k] else { continue };
-                if let Some(s) = student_keys.iter().position(|sk| sk[k].as_ref() == Some(key)) {
-                    return Match::Link { student_id: get(&students[s], "id").to_string(), fill: fill_for(&forms[i], &students[s]) };
-                }
-            }
-            let candidates: Vec<String> = students
-                .iter()
-                .filter(|s| name_similar(get(&forms[i], "fullName"), get(s, "fullName")))
-                .map(|s| get(s, "id").to_string())
-                .collect();
-            if candidates.is_empty() { Match::New } else { Match::PossibleDuplicate { candidates } }
-        })
-        .collect()
+/// Matches one form row against students. Callers import rows in order and add each new
+/// student to `students`, so a person who submits the form twice is matched to their first row.
+pub fn match_row(form: &Record, students: &[Record]) -> Match {
+    let form_keys = keys(form);
+    for (k, key) in form_keys.iter().enumerate() {
+        let Some(key) = key else { continue };
+        if let Some(s) = students.iter().find(|s| keys(s)[k].as_ref() == Some(key)) {
+            return Match::Link { student_id: get(s, "id").to_string(), fill: fill_for(form, s) };
+        }
+    }
+    let candidates: Vec<String> = students
+        .iter()
+        .filter(|s| name_similar(get(form, "fullName"), get(s, "fullName")))
+        .map(|s| get(s, "id").to_string())
+        .collect();
+    if candidates.is_empty() { Match::New } else { Match::PossibleDuplicate { candidates } }
 }
 
 #[cfg(test)]
@@ -264,6 +254,24 @@ mod tests {
             .collect()
     }
 
+    /// Imports rows in order like sync does: each new student becomes matchable by later rows.
+    fn match_rows(forms: &[Record], students: &[Record]) -> Vec<Match> {
+        let mut known = students.to_vec();
+        forms
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let m = match_row(f, &known);
+                if m == Match::New {
+                    let mut s = f.clone();
+                    s.insert("id".into(), format!("new{i}"));
+                    known.push(s);
+                }
+                m
+            })
+            .collect()
+    }
+
     #[test]
     fn fixture_cases() {
         let m = match_rows(&form_records(), &existing());
@@ -280,7 +288,7 @@ mod tests {
         assert!(!fill.contains_key("mobile") && !fill.contains_key("fullName"));
 
         assert_eq!(m[3], Match::New);
-        assert_eq!(m[4], Match::DuplicateOfRow(1));
+        assert!(matches!(&m[4], Match::Link { student_id, .. } if student_id == "new1"), "re-registration: {:?}", m[4]);
         assert_eq!(m[5], Match::New);
 
         let linked: Vec<_> = m.iter().filter_map(|x| if let Match::Link { student_id, .. } = x { Some(student_id.as_str()) } else { None }).collect();
@@ -315,7 +323,8 @@ mod tests {
         let form: Record = [("fullName", "Mark Villanueva")].map(|(k, v)| (k.into(), v.into())).into_iter().collect();
         assert_eq!(match_rows(&[form], &existing()), vec![Match::PossibleDuplicate { candidates: vec!["3".into()] }]);
         let single: Record = [("fullName", "Mark")].map(|(k, v)| (k.into(), v.into())).into_iter().collect();
-        assert_eq!(match_rows(&[single], &existing()), vec![Match::New]);
+        assert_eq!(match_rows(std::slice::from_ref(&single), &existing()), vec![Match::New]);
+        assert_eq!(match_rows(&[single.clone(), single], &[]), vec![Match::New, Match::PossibleDuplicate { candidates: vec!["new0".into()] }]);
     }
 
     #[test]

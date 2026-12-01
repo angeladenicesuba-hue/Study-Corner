@@ -285,6 +285,7 @@ fn pull(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Re
             }
         }
         let warning = apply_forms(&conn, &reply["formRows"])?;
+        merge_same_registration(&conn)?;
         db::set_meta(&conn, "last_pull", &server_time)?;
         Ok(warning)
     })
@@ -355,11 +356,22 @@ fn clean(key: &str, v: &str) -> String {
     }
 }
 
+/// Every device derives the same id from the same form submission, so devices that import it
+/// before seeing each other's copy still end up with one student.
+fn form_student_id(form: &Record, form_row: Option<i64>) -> Option<String> {
+    form_row.map(|n| db::stable_id(&format!("form:{n}:{}:{}", field(form, "timestamp"), field(form, "fullName"))))
+}
+
 fn create_student(conn: &Connection, form: &Record, form_row: Option<i64>) -> db::Result<Value> {
+    let id = form_student_id(form, form_row);
+    if let Some(existing) = id.as_deref().map(|id| db::row_as_json(conn, "students", id)).transpose()?.flatten() {
+        return Ok(existing);
+    }
     let get = |k: &str| nonempty(&clean(k, field(form, k)));
     let card = get("memberCardNo");
     let stamp = DateTime::parse_from_rfc3339(field(form, "timestamp")).ok().map(|d| utc_stamp(&d.to_rfc3339(), ""));
     db::put(conn, "students", &json!({
+        "id": id,
         "name": if field(form, "fullName").is_empty() { "Unnamed" } else { field(form, "fullName") },
         "phone": get("mobile"), "email": get("email"), "school": get("school"), "suggestions": get("suggestions"),
         "isMember": card.is_string() as i64, "memberCardNo": card,
@@ -398,6 +410,50 @@ fn link_student(conn: &Connection, student_id: &str, form: &Record, form_row: Op
     }
     db::update(conn, "students", student_id, &Value::Object(patch))?;
     Ok(true)
+}
+
+/// Older app versions gave each device its own id for the same form row. Keep the earliest
+/// student of each form row (same choice on every device), move visits and plans to it,
+/// fill its empty fields from the others, and delete the others.
+fn merge_same_registration(conn: &Connection) -> db::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM students WHERE deleted = 0 AND form_row IN
+           (SELECT form_row FROM students WHERE deleted = 0 AND form_row IS NOT NULL GROUP BY form_row HAVING COUNT(*) > 1)
+         ORDER BY form_row, created_at, id",
+    )?;
+    let ids: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let mut keeper: Option<Value> = None;
+    for id in ids {
+        let Some(student) = db::get(conn, "students", &id)? else { continue };
+        let Some(keep) = keeper.as_ref().filter(|k| k["formRow"] == student["formRow"]) else {
+            keeper = Some(student);
+            continue;
+        };
+        let keep_id = keep["id"].as_str().unwrap_or_default().to_string();
+        let mut patch = Map::new();
+        for key in ["name", "phone", "email", "school", "suggestions", "memberCardNo", "studentNo"] {
+            if text(&keep[key]).trim().is_empty() && !text(&student[key]).trim().is_empty() {
+                patch.insert(key.into(), student[key].clone());
+            }
+        }
+        if patch.contains_key("memberCardNo") {
+            patch.insert("isMember".into(), json!(1));
+        }
+        for tbl in ["visits", "plan_subs"] {
+            for row in db::list_where(conn, tbl, "customerId", &id)? {
+                db::update(conn, tbl, row["id"].as_str().unwrap_or_default(), &json!({ "customerId": keep_id }))?;
+            }
+        }
+        db::soft_delete(conn, "students", &id)?;
+        if !patch.is_empty() {
+            keeper = Some(db::update(conn, "students", &keep_id, &Value::Object(patch))?);
+        }
+    }
+    conn.execute(
+        "DELETE FROM possible_duplicates WHERE form_row IN (SELECT form_row FROM students WHERE deleted = 0 AND form_row IS NOT NULL)",
+        [],
+    )?;
+    Ok(())
 }
 
 fn store_duplicate(conn: &Connection, form: &Record, form_row: i64, candidates: &[String]) -> db::Result<()> {
@@ -451,21 +507,22 @@ fn apply_forms(conn: &Connection, rows: &Value) -> db::Result<Option<String>> {
         numbers.push(n);
     }
 
-    let matches = students::match_rows(&forms, &student_records(conn)?);
-    let mut resolved: Vec<Option<String>> = vec![None; forms.len()];
-    for (i, m) in matches.into_iter().enumerate() {
-        match m {
+    // One row at a time, so a second submission by the same person links to the first.
+    let mut known = student_records(conn)?;
+    for (form, &n) in forms.iter().zip(&numbers) {
+        let student = match students::match_row(form, &known) {
             Match::Link { student_id, .. } => {
-                link_student(conn, &student_id, &forms[i], Some(numbers[i]))?;
-                resolved[i] = Some(student_id);
+                link_student(conn, &student_id, form, Some(n))?;
+                known.retain(|k| field(k, "id") != student_id);
+                db::get(conn, "students", &student_id)?
             }
-            Match::New => {
-                let s = create_student(conn, &forms[i], Some(numbers[i]))?;
-                resolved[i] = s["id"].as_str().map(String::from);
+            Match::New => Some(create_student(conn, form, Some(n))?).filter(|s| s["deleted"] != true),
+            Match::PossibleDuplicate { candidates } => {
+                store_duplicate(conn, form, n, &candidates)?;
+                None
             }
-            Match::PossibleDuplicate { candidates } => store_duplicate(conn, &forms[i], numbers[i], &candidates)?,
-            Match::DuplicateOfRow(j) => store_duplicate(conn, &forms[i], numbers[i], &resolved[j].iter().cloned().collect::<Vec<_>>())?,
-        }
+        };
+        known.extend(student.as_ref().map(student_record));
     }
     db::set_meta(conn, "form_row_seen", &last.to_string())?;
     Ok((!map.unknown.is_empty()).then(|| format!("Ignored unknown Form columns: {}", map.unknown.join(", "))))
@@ -1466,12 +1523,9 @@ mod tests {
         assert_eq!((&juan["phone"], &juan["studentNo"]), (&json!("09181112222"), &json!("SC-H4TR-2WNA")));
         assert!(all.iter().all(|s| s["name"] != "juan dela cruz"), "re-registration is not a second student");
 
-        let dups = duplicates(&db).unwrap();
-        assert_eq!(dups.as_array().unwrap().len(), 1);
-        assert_eq!(dups[0]["source"], "form");
-        assert_eq!(dups[0]["fields"]["fullName"], "juan dela cruz");
-        assert_eq!(dups[0]["candidates"][0]["id"], juan["id"]);
-        assert_eq!(status(&db, &st).unwrap()["duplicateCount"], 1);
+        assert_eq!((&juan["suggestions"], &juan["formRow"]), (&json!("re-registered by mistake"), &json!(3)), "re-registration fills empty fields only");
+        assert!(duplicates(&db).unwrap().as_array().unwrap().is_empty(), "same mobile and email link without asking staff");
+        assert_eq!(status(&db, &st).unwrap()["duplicateCount"], 0);
 
         let sheet_students = &fake.rows["Students"];
         let mark = &sheet_students["3"];
@@ -1483,12 +1537,75 @@ mod tests {
         let before = fake.log.len();
         run(&db, &mut fake).unwrap();
         assert_eq!(db::list(&db.lock().unwrap(), "students").unwrap().len(), 6, "form rows are processed once");
-        assert_eq!(duplicates(&db).unwrap().as_array().unwrap().len(), 1);
         assert_eq!(fake.log[before]["action"], "pull");
         assert_eq!(fake.log[before]["sinceRow"], 7);
+    }
 
-        let rest = resolve(&db, dups[0]["id"].as_str().unwrap(), "dismiss", None).unwrap();
-        assert!(rest.as_array().unwrap().is_empty());
+    fn live_students(db: &Mutex<Connection>) -> Vec<Value> {
+        db::list(&db.lock().unwrap(), "students").unwrap()
+    }
+
+    fn live_sheet_students(fake: &Fake) -> usize {
+        fake.rows.get("Students").map_or(0, |t| t.values().filter(|r| r["deleted"] != true).count())
+    }
+
+    #[test]
+    fn two_devices_importing_the_same_form_row_make_one_student() {
+        let (a, _) = setup();
+        let (b, _) = setup();
+        let mut fake = Fake::default();
+        fake.forms.push(json!({ "_row": 2, "Timestamp": "11/20/2026 09:14:02", "Full Name": "Ana Lim", "Email Address": "ana@example.com" }));
+
+        // A imports the row but goes offline before pushing; B imports and pushes the same row.
+        fake.offline = true;
+        fake.only_action = "push";
+        assert!(run(&a, &mut fake).is_err());
+        fake.offline = false;
+        run(&b, &mut fake).unwrap();
+        run(&a, &mut fake).unwrap();
+        run(&b, &mut fake).unwrap();
+
+        assert_eq!(live_sheet_students(&fake), 1);
+        assert_eq!(live_students(&a).len(), 1);
+        assert_eq!(live_students(&b).len(), 1);
+        assert_eq!(live_students(&a)[0]["id"], live_students(&b)[0]["id"]);
+    }
+
+    #[test]
+    fn same_person_twice_in_one_batch_is_one_student() {
+        let (db, _) = setup();
+        let mut fake = Fake::default();
+        fake.forms.push(json!({ "_row": 2, "Full Name": "Ana Lim", "Mobile Number": "0920 555 0101" }));
+        fake.forms.push(json!({ "_row": 3, "Full Name": "Ana Lim", "Mobile Number": "09205550101", "Email Address": "ana@example.com" }));
+        fake.forms.push(json!({ "_row": 4, "Full Name": "Ben", "Member Card Number": "SC-0009" }));
+        fake.forms.push(json!({ "_row": 5, "Full Name": "Benjamin", "Member Card Number": "sc-0009" }));
+        run(&db, &mut fake).unwrap();
+
+        let all = live_students(&db);
+        assert_eq!(all.len(), 2, "{all:?}");
+        let ana = all.iter().find(|s| s["name"] == "Ana Lim").unwrap();
+        assert_eq!(ana["email"], "ana@example.com", "later row fills empty fields");
+        assert!(duplicates(&db).unwrap().as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn existing_duplicates_from_one_form_row_are_merged() {
+        let (db, _) = setup();
+        let keep = put(&db, "students", json!({ "name": "Ana Lim", "phone": "09205550101", "formRow": 7, "isMember": 0, "createdAt": "2026-11-20T01:00:00.000Z" }));
+        let dup = put(&db, "students", json!({ "name": "Ana Lim", "email": "ana@example.com", "formRow": 7, "isMember": 0, "createdAt": "2026-11-20T01:00:05.000Z" }));
+        let (keep_id, dup_id) = (keep["id"].as_str().unwrap(), dup["id"].as_str().unwrap());
+        let visit = put(&db, "visits", json!({ "customerId": dup_id, "customerName": "Ana Lim", "isMember": 0, "timeIn": "t", "status": "done" }));
+        let plan = put(&db, "plan_subs", json!({ "customerId": dup_id, "customerName": "Ana Lim", "planType": "weekly", "startDate": "2026-11-20", "endDate": "2026-11-27", "price": 1000, "isMember": 0, "active": 1 }));
+        let mut fake = Fake::default();
+        run(&db, &mut fake).unwrap();
+
+        let all = live_students(&db);
+        assert_eq!(all.len(), 1);
+        assert_eq!((&all[0]["id"], &all[0]["email"]), (&json!(keep_id), &json!("ana@example.com")));
+        assert_eq!(local(&db, "visits", visit["id"].as_str().unwrap())["customerId"], keep_id);
+        assert_eq!(local(&db, "plan_subs", plan["id"].as_str().unwrap())["customerId"], keep_id);
+        assert_eq!(live_sheet_students(&fake), 1);
+        assert_eq!(fake.row("Students", dup_id)["deleted"], true);
     }
 
     #[test]
