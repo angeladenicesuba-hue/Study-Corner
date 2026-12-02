@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, PieChart } from 'lucide-react';
-import { formatPeso } from '@shared/billing';
+import { formatPeso, manilaHour, manilaDayOfMonth, manilaToday } from '@shared/billing';
 import { LedgerResponse } from '../api';
 
 interface LedgerChartsProps {
@@ -37,12 +37,12 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
       let minHour = 8;
       let maxHour = 21;
       for (const s of data.sales) {
-        const h = new Date(s.createdAt).getHours();
+        const h = manilaHour(s.createdAt);
         if (h < minHour) minHour = h;
         if (h > maxHour) maxHour = h;
       }
       for (const e of data.expenses) {
-        const h = new Date(e.createdAt).getHours();
+        const h = manilaHour(e.createdAt);
         if (h < minHour) minHour = h;
         if (h > maxHour) maxHour = h;
       }
@@ -60,7 +60,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
       }
 
       for (const s of data.sales) {
-        const h = new Date(s.createdAt).getHours();
+        const h = manilaHour(s.createdAt);
         const pt = map.get(h);
         if (pt) {
           pt.sales += s.total;
@@ -68,7 +68,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
         }
       }
       for (const e of data.expenses) {
-        const h = new Date(e.createdAt).getHours();
+        const h = manilaHour(e.createdAt);
         const pt = map.get(h);
         if (pt) {
           pt.expenses += e.amount;
@@ -80,8 +80,8 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
 
     // Month view: days 01..daysInMonth
     const [yearStr, monthStr] = data.period.split('-');
-    const year = Number(yearStr) || new Date().getFullYear();
-    const month = Number(monthStr) || new Date().getMonth() + 1;
+    const year = Number(yearStr) || Number(manilaToday().slice(0, 4));
+    const month = Number(monthStr) || Number(manilaToday().slice(5, 7));
     const daysInMonth = new Date(year, month, 0).getDate();
 
     const map = new Map<number, BucketPoint>();
@@ -98,7 +98,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
     }
 
     for (const s of data.sales) {
-      const d = new Date(s.createdAt).getDate();
+      const d = manilaDayOfMonth(s.createdAt);
       const pt = map.get(d);
       if (pt) {
         pt.sales += s.total;
@@ -106,7 +106,7 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
       }
     }
     for (const e of data.expenses) {
-      const d = new Date(e.createdAt).getDate();
+      const d = manilaDayOfMonth(e.createdAt);
       const pt = map.get(d);
       if (pt) {
         pt.expenses += e.amount;

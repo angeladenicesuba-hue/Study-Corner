@@ -55,11 +55,29 @@ export interface SheetStatus {
   pendingCount: number;
   duplicateCount: number;
   stale: boolean;
+  formTab: string | null;
+  formUrl: string | null;
+  formStartRow: number;
+  formRowSeen: number;
+  hasFormTrigger: boolean | null;
+  tabs: string[];
 }
 
 export interface SheetPreview {
   headers: string[];
   rows: string[][];
+  resolvedTab?: string;
+}
+
+export interface CustomerInput {
+  id?: string;
+  name: string;
+  memberCardNo?: string | null;
+  isMember?: boolean;
+  phone?: string | null;
+  email?: string;
+  school?: string;
+  suggestions?: string;
 }
 
 export interface StudentHit extends Customer {
@@ -138,6 +156,12 @@ export type RecordSaleInput = {
   };
 };
 
+export interface BackupFile {
+  name: string;
+  bytes: number;
+  savedAt: string;
+}
+
 // Rust commands reject with a plain string; wrap it so `err.message` works in the UI.
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -190,6 +214,16 @@ export const api = {
 
   removeProduct: (id: string) => call<{ removed: string }>('remove_product', { id }),
 
+  deleteStudent: (id: string) => call<{ removed: string }>('delete_student', { id }),
+  deleteSale: (id: string) => call<{ removed: string }>('delete_sale', { id }),
+  deleteExpense: (id: string) => call<{ removed: string }>('delete_expense', { id }),
+
+  listBackups: () => call<BackupFile[]>('list_backups'),
+  backupNow: () => call<BackupFile[]>('backup_now'),
+  restoreBackup: (name: string) =>
+    call<{ restored: string; safetyCopy: string; backups: BackupFile[] }>('restore_backup', { name }),
+  exportBackup: (name: string) => call<{ path: string }>('export_backup', { name }),
+
   addCustomItemToVisit: (visitId: string, label: string, amount: number) =>
     call<Visit>('add_custom_item_to_visit', { visitId, label, amount }),
 
@@ -210,13 +244,7 @@ export const api = {
   countMaterial: (materialId: string, counted: number, note: string | undefined, staffName: string) =>
     call<InventoryData>('count_material', { materialId, counted, note, staffName }),
 
-  saveCustomer: (input: {
-    id?: string;
-    name: string;
-    memberCardNo?: string | null;
-    isMember?: boolean;
-    phone?: string | null;
-  }) => call<Customer>('save_customer', { input }),
+  saveCustomer: (input: CustomerInput) => call<Customer>('save_customer', { input }),
 
   saveSettings: (input: Partial<AppSettings>) => call<AppSettings>('save_settings', { input }),
 
@@ -233,7 +261,22 @@ export const api = {
   sheetLock: () => call<SheetStatus>('sheet_lock'),
   sheetResetPin: (token: string, newPin: string) =>
     call<SheetStatus>('sheet_reset_pin', { token, newPin }),
-  sheetConnect: (url: string, token: string) => call<SheetStatus>('sheet_connect', { url, token }),
+  sheetConnect: (url: string, token: string, startRow?: number | null) =>
+    call<SheetStatus>('sheet_connect', { url, token, startRow: startRow ?? null }),
+  sheetConfigure: (startRow?: number | null, formTab?: string | null) =>
+    call<SheetStatus>('sheet_configure', { startRow: startRow ?? null, formTab: formTab ?? null }),
+  sheetSetupForm: (
+    createForm: boolean,
+    formStartRow?: number | null,
+    formTitle?: string | null,
+    forceNew?: boolean | null
+  ) =>
+    call<SheetStatus>('sheet_setup_form', {
+      createForm,
+      formStartRow: formStartRow ?? null,
+      formTitle: formTitle ?? null,
+      forceNew: forceNew ?? null,
+    }),
   sheetDisconnect: () => call<SheetStatus>('sheet_disconnect'),
   syncNow: () => call<SheetStatus>('sync_now'),
   sheetPreview: (tab: string) => call<SheetPreview>('sheet_preview', { tab }),

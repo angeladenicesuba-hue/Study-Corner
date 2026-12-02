@@ -1,12 +1,49 @@
 // Study Corner sync endpoint. Bound to the shop's Google Sheet.
 // Deploy as web app: Execute as me, Anyone can access. Access is guarded by SYNC_TOKEN.
 
-var FORM_TAB = 'Form Responses 1';
+var DEFAULT_FORM_TAB = 'Form Responses 1';
 var STUDENT_NO_HEADER = 'Student No.';
 var ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 var MAX_ROWS_PER_TAB = 500;
 var ISO_UTC = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 var ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+var KNOWN_FORM_TABS = { 'Form Responses 1': 1, 'Mga Tugon sa Form 1': 1 };
+var KNOWN_FORM_RE = /^(Form Responses|Mga Tugon sa Form|Respuestas de formulario|Réponses au formulaire)\s*\d*$/i;
+
+var FORM_NAME_KEYS = {
+  fullname: 1, name: 1, studentname: 1, customername: 1, nameofstudent: 1
+};
+var FORM_TIMESTAMP_KEYS = {
+  timestamp: 1, submittedat: 1, datesubmitted: 1, timedate: 1, oras: 1
+};
+var FORM_MOBILE_KEYS = {
+  mobilenumber: 1, mobileno: 1, mobile: 1, phone: 1, phonenumber: 1, phoneno: 1,
+  contact: 1, contactno: 1, contactnumber: 1, cellphone: 1, cellphonenumber: 1, cellno: 1
+};
+var FORM_EMAIL_KEYS = {
+  emailaddress: 1, email: 1, emailadd: 1
+};
+var FORM_SCHOOL_KEYS = {
+  schoolcompanyetc: 1, schoolcompany: 1, schoolcompanyoffice: 1, school: 1,
+  company: 1, schooloffice: 1, affiliation: 1, schooluniversitycompany: 1,
+  schoolorcompany: 1, nameofschoolcompany: 1, schoolcompanyaffiliation: 1,
+  schoolworkcompany: 1, schooluniversity: 1
+};
+var FORM_MEMBER_KEYS = {
+  membercardnumber: 1, membercardno: 1, membercard: 1, cardnumber: 1,
+  cardno: 1, memberno: 1, membershipcardnumber: 1, oldcard: 1,
+  membercardnoifany: 1, membershipcard: 1, cardid: 1, idcard: 1
+};
+var FORM_SUGGESTION_KEYS = {
+  suggestions: 1, suggestion: 1, comments: 1, feedback: 1, remarks: 1,
+  suggestionsimprovements: 1, improvements: 1, improvement: 1, commentsimprovements: 1
+};
+var FORM_STUDENT_NO_KEYS = {
+  studentno: 1, studentid: 1, studentnumber: 1
+};
+var CORE_FORM_CATS = {
+  timestamp: 1, name: 1, mobile: 1, email: 1, school: 1, suggestions: 1, memberCard: 1
+};
 
 // "name:type[maxLen]" with type s=string, n=number, b=boolean. Default max length 500.
 function spec_(s) {
@@ -36,6 +73,91 @@ var TABS = {
   Settings: spec_('key:s100,value:s20000')
 };
 
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Study Corner')
+    .addItem('Setup New Form & All Tabs', 'menuSetupNewForm')
+    .addItem('Setup Tabs & Trigger (Keep Existing Form)', 'menuSetupTabsAndTrigger')
+    .addItem('Set Form Start Row', 'menuSetFormStartRow')
+    .addItem('Show Connection Info', 'menuShowConnectionInfo')
+    .addToUi();
+}
+
+function menuSetupNewForm() {
+  var ui = SpreadsheetApp.getUi();
+  var resolved = resolveFormSheet_();
+  var existingUrl = (PropertiesService.getScriptProperties().getProperty('FORM_URL') || '').trim() ||
+    (resolved.sheet ? resolved.sheet.getFormUrl() : null);
+  var forceNew = false;
+  if (resolved.sheet && existingUrl) {
+    var ans = ui.alert(
+      'Create New Registration Form?',
+      'A form response tab ("' + resolved.name + '") is already linked.\nCreate a brand-new Registration Form and switch to it?',
+      ui.ButtonSet.YES_NO
+    );
+    if (ans !== ui.Button.YES) return;
+    forceNew = true;
+  }
+  var info = setupSheetAndForm({ createForm: true, forceNew: forceNew });
+  ui.alert(
+    'Study Corner Setup Complete',
+    'Form tab: ' + (info.formTab || 'none') +
+    '\nForm URL: ' + (info.formUrl || 'none') +
+    '\nStart row: ' + info.formStartRow +
+    '\nForm trigger: ' + (info.hasFormTrigger ? 'Installed' : 'Not installed') +
+    '\n\nNext: set SYNC_TOKEN in Script Properties (if not set) and deploy as Web App.',
+    ui.ButtonSet.OK
+  );
+}
+
+function menuSetupTabsAndTrigger() {
+  var ui = SpreadsheetApp.getUi();
+  var info = setupSheetAndForm({ createForm: false });
+  ui.alert(
+    'Study Corner Tabs & Trigger Ready',
+    'Form tab: ' + (info.formTab || 'Not detected yet') +
+    '\nDetection: ' + info.formTabSource +
+    '\nForm URL: ' + (info.formUrl || 'None linked') +
+    '\nStart row: ' + info.formStartRow +
+    '\nForm trigger: ' + (info.hasFormTrigger ? 'Installed' : 'Not installed'),
+    ui.ButtonSet.OK
+  );
+}
+
+function menuSetFormStartRow() {
+  var ui = SpreadsheetApp.getUi();
+  var res = ui.prompt(
+    'Set Form Start Row',
+    'Current start row: ' + getFormStartRow_() +
+    '\nEnter the first Form response row to import (2 or higher, e.g. 603):',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  var n = Math.floor(Number(res.getResponseText().trim()));
+  if (!isFinite(n) || n < 2) {
+    ui.alert('Invalid Row', 'Please enter a whole number of 2 or higher (row 1 is headers).', ui.ButtonSet.OK);
+    return;
+  }
+  PropertiesService.getScriptProperties().setProperty('FORM_START_ROW', String(n));
+  ui.alert('Start Row Updated', 'Form imports will start at row ' + n + ' across all devices.', ui.ButtonSet.OK);
+}
+
+function menuShowConnectionInfo() {
+  var ui = SpreadsheetApp.getUi();
+  var info = ping_();
+  var hasToken = Boolean((PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN') || '').trim());
+  ui.alert(
+    'Study Corner Connection Info',
+    'Detected Form tab: ' + (info.formTab || 'None') + ' (' + info.formTabSource + ')' +
+    '\nForm URL: ' + (info.formUrl || 'None') +
+    '\nStart row: ' + info.formStartRow +
+    '\nForm trigger: ' + (info.hasFormTrigger === true ? 'Installed' : info.hasFormTrigger === false ? 'Missing' : 'Permission needed') +
+    '\nSYNC_TOKEN: ' + (hasToken ? 'Configured' : 'Not set (Project Settings > Script Properties)') +
+    '\nTabs (' + info.tabs.length + '): ' + info.tabs.join(', '),
+    ui.ButtonSet.OK
+  );
+}
+
 function doPost(e) {
   var req;
   try {
@@ -49,6 +171,15 @@ function doPost(e) {
     if (req.action === 'pull') return json_(pull_(req));
     if (req.action === 'ping') return json_(ping_());
     if (req.action === 'preview') return json_(preview_(req));
+    if (req.action === 'configure') return json_(configure_(req));
+    if (req.action === 'setup') {
+      return json_(setupSheetAndForm({
+        createForm: !!req.createForm,
+        forceNew: !!req.forceNew,
+        formTitle: req.formTitle,
+        formStartRow: req.formStartRow
+      }));
+    }
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String((err && err.message) || err) });
@@ -66,6 +197,141 @@ function tokenOk_(given) {
   var n = Math.max(given.length, secret.length);
   for (var i = 0; i < n; i++) diff |= (given.charCodeAt(i) || 0) ^ (secret.charCodeAt(i) || 0);
   return diff === 0;
+}
+
+function isSyncTab_(name) {
+  return Object.prototype.hasOwnProperty.call(TABS, name);
+}
+
+function normHeader_(h) {
+  return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function classifyFormHeader_(h) {
+  var k = normHeader_(h);
+  if (!k) return '';
+  if (FORM_NAME_KEYS[k]) return 'name';
+  if (FORM_TIMESTAMP_KEYS[k]) return 'timestamp';
+  if (FORM_MOBILE_KEYS[k]) return 'mobile';
+  if (FORM_EMAIL_KEYS[k]) return 'email';
+  if (FORM_SCHOOL_KEYS[k] || k.indexOf('school') >= 0 || k.indexOf('university') >= 0 || k.indexOf('affiliation') >= 0) return 'school';
+  if (FORM_STUDENT_NO_KEYS[k]) return 'studentNo';
+  if (FORM_MEMBER_KEYS[k] || ((k.indexOf('card') >= 0 || k.indexOf('memberno') >= 0) && k.indexOf('student') < 0)) return 'memberCard';
+  if (FORM_SUGGESTION_KEYS[k] || k.indexOf('suggest') >= 0 || k.indexOf('improv') >= 0 || k.indexOf('feedback') >= 0 || k.indexOf('comment') >= 0 || k.indexOf('remark') >= 0) return 'suggestions';
+  return '';
+}
+
+function analyzeFormHeaders_(sheet) {
+  var cols = sheet.getLastColumn();
+  if (cols < 1) return { score: 0, heuristic: false };
+  var head = sheet.getRange(1, 1, 1, cols).getValues()[0];
+  var seen = {};
+  for (var i = 0; i < head.length; i++) {
+    var cat = classifyFormHeader_(head[i]);
+    if (cat) seen[cat] = true;
+  }
+  var secondary = (seen.timestamp ? 1 : 0) + (seen.mobile ? 1 : 0) + (seen.email ? 1 : 0) + (seen.school ? 1 : 0) + (seen.memberCard ? 1 : 0);
+  var total = secondary + (seen.name ? 1 : 0) + (seen.suggestions ? 1 : 0) + (seen.studentNo ? 1 : 0);
+  return {
+    score: total * 10 + (seen.name ? 2 : 0) + (sheet.getLastRow() > 1 ? 1 : 0),
+    heuristic: Boolean(seen.name && secondary >= 2)
+  };
+}
+
+function pickBestSheet_(sheets) {
+  if (!sheets.length) return null;
+  if (sheets.length === 1) return sheets[0];
+  var best = sheets[0];
+  var bestScore = analyzeFormHeaders_(best).score;
+  for (var i = 1; i < sheets.length; i++) {
+    var score = analyzeFormHeaders_(sheets[i]).score;
+    if (score > bestScore) {
+      best = sheets[i];
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function resolveFormSheet_(ss) {
+  ss = ss || SpreadsheetApp.getActiveSpreadsheet();
+  var override = (PropertiesService.getScriptProperties().getProperty('FORM_TAB') || '').trim();
+  if (override) {
+    var byProp = ss.getSheetByName(override);
+    if (byProp) return { sheet: byProp, name: byProp.getName(), source: 'property' };
+    return { sheet: null, name: null, source: 'property_missing' };
+  }
+
+  var nonSync = ss.getSheets().filter(function (s) { return !isSyncTab_(s.getName()); });
+
+  var linked = nonSync.filter(function (s) {
+    try { return Boolean(s.getFormUrl()); } catch (err) { return false; }
+  });
+  if (linked.length) {
+    var bestLinked = pickBestSheet_(linked);
+    return { sheet: bestLinked, name: bestLinked.getName(), source: 'form_url' };
+  }
+
+  var exactKnown = nonSync.filter(function (s) { return KNOWN_FORM_TABS[s.getName()]; });
+  if (exactKnown.length) {
+    var bestExact = pickBestSheet_(exactKnown);
+    return { sheet: bestExact, name: bestExact.getName(), source: 'localized_name' };
+  }
+
+  var regexKnown = nonSync.filter(function (s) { return KNOWN_FORM_RE.test(s.getName().trim()); });
+  if (regexKnown.length) {
+    var bestRegex = pickBestSheet_(regexKnown);
+    return { sheet: bestRegex, name: bestRegex.getName(), source: 'localized_name' };
+  }
+
+  var heuristicMatches = nonSync.filter(function (s) { return analyzeFormHeaders_(s).heuristic; });
+  if (heuristicMatches.length) {
+    var bestHeuristic = pickBestSheet_(heuristicMatches);
+    return { sheet: bestHeuristic, name: bestHeuristic.getName(), source: 'header_heuristic' };
+  }
+
+  return { sheet: null, name: null, source: 'none' };
+}
+
+function getFormStartRow_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('FORM_START_ROW');
+  var n = Math.floor(Number(raw));
+  return isFinite(n) && n >= 2 ? n : 2;
+}
+
+function applyFormStartRow_(props, val) {
+  if (val === undefined || val === null || val === '') return false;
+  var n = Math.floor(Number(val));
+  if (!isFinite(n) || n <= 1) props.deleteProperty('FORM_START_ROW');
+  else props.setProperty('FORM_START_ROW', String(n));
+  return true;
+}
+
+function hasFormTrigger_(ss) {
+  ss = ss || SpreadsheetApp.getActiveSpreadsheet();
+  try {
+    var triggers = ScriptApp.getProjectTriggers();
+    for (var i = 0; i < triggers.length; i++) {
+      var t = triggers[i];
+      if (
+        t.getHandlerFunction() === 'onFormSubmit' &&
+        t.getEventType() === ScriptApp.EventType.ON_FORM_SUBMIT &&
+        t.getTriggerSource() === ScriptApp.TriggerSource.SPREADSHEETS &&
+        (!t.getTriggerSourceId || t.getTriggerSourceId() === ss.getId())
+      ) {
+        return true;
+      }
+    }
+    return false;
+  } catch (err) {
+    return null;
+  }
+}
+
+function ensureFormTrigger_(ss) {
+  ss = ss || SpreadsheetApp.getActiveSpreadsheet();
+  if (hasFormTrigger_(ss) === true) return;
+  ScriptApp.newTrigger('onFormSubmit').forSpreadsheet(ss).onFormSubmit().create();
 }
 
 function tabDef_(tab) {
@@ -125,16 +391,160 @@ function push_(req) {
 }
 
 function ping_() {
-  var tabs = SpreadsheetApp.getActiveSpreadsheet().getSheets().map(function (s) { return s.getName(); });
-  return { ok: true, serverTime: new Date().toISOString(), tabs: tabs };
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var tabs = ss.getSheets().map(function (s) { return s.getName(); });
+  var resolved = resolveFormSheet_(ss);
+  var props = PropertiesService.getScriptProperties();
+  var sheetFormUrl = null;
+  if (resolved.sheet) {
+    try { sheetFormUrl = resolved.sheet.getFormUrl() || null; } catch (err) { sheetFormUrl = null; }
+  }
+  var formUrl = (props.getProperty('FORM_URL') || '').trim() || sheetFormUrl || null;
+  return {
+    ok: true,
+    serverTime: new Date().toISOString(),
+    tabs: tabs,
+    formTab: resolved.sheet ? resolved.name : null,
+    formTabSource: resolved.source,
+    formUrl: formUrl,
+    formStartRow: getFormStartRow_(),
+    hasFormTrigger: hasFormTrigger_(ss)
+  };
+}
+
+function configure_(req) {
+  var props = PropertiesService.getScriptProperties();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (typeof req.formTab === 'string') {
+    var prevTab = (props.getProperty('FORM_TAB') || '').trim();
+    var ft = req.formTab.trim();
+    if (!ft) {
+      props.deleteProperty('FORM_TAB');
+      props.deleteProperty('FORM_URL');
+    } else {
+      var target = ss.getSheetByName(ft);
+      if (!target) throw new Error('Form tab not found: ' + ft);
+      if (isSyncTab_(target.getName())) throw new Error('Cannot use sync tab as form tab: ' + ft);
+      props.setProperty('FORM_TAB', target.getName());
+      if (ft !== prevTab) props.deleteProperty('FORM_URL');
+    }
+  }
+  applyFormStartRow_(props, req.formStartRow);
+  return ping_();
+}
+
+function setupSheetAndForm(opts) {
+  opts = opts || {};
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var props = PropertiesService.getScriptProperties();
+
+    Object.keys(TABS).forEach(function (tab) {
+      openTab_(tab, tabDef_(tab));
+    });
+
+    var resolved = resolveFormSheet_(ss);
+    var sheetFormUrl = null;
+    if (resolved.sheet) {
+      try { sheetFormUrl = resolved.sheet.getFormUrl() || null; } catch (err) { sheetFormUrl = null; }
+    }
+    var existingFormUrl = (props.getProperty('FORM_URL') || '').trim() || sheetFormUrl || null;
+
+    var didCreateForm = false;
+    if (opts.createForm && (!resolved.sheet || !existingFormUrl || opts.forceNew)) {
+      var title = typeof opts.formTitle === 'string' && opts.formTitle.trim()
+        ? opts.formTitle.trim()
+        : 'Study Corner Registration';
+      var beforeIds = {};
+      ss.getSheets().forEach(function (s) { beforeIds[s.getSheetId()] = true; });
+
+      var form = FormApp.create(title);
+      form.setCollectEmail(false);
+      form.setLimitOneResponsePerUser(false);
+      form.setAllowResponseEdits(false);
+      form.addTextItem().setTitle('Full Name').setRequired(true);
+      form.addTextItem().setTitle('Mobile Number').setHelpText('Format: 09XXXXXXXXX').setRequired(true);
+      form.addTextItem().setTitle('Email Address').setRequired(false);
+      form.addTextItem().setTitle('School / Company').setRequired(false);
+      form.addParagraphTextItem().setTitle('Suggestions / Improvements').setRequired(false);
+      form.addTextItem().setTitle('Member Card No.').setHelpText('Leave blank if non-member').setRequired(false);
+
+      form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
+      SpreadsheetApp.flush();
+
+      var formUrl = form.getPublishedUrl();
+      var sheets = ss.getSheets();
+      var newSheet = null;
+      var i;
+      for (i = 0; i < sheets.length; i++) {
+        if (!beforeIds[sheets[i].getSheetId()] && !isSyncTab_(sheets[i].getName())) {
+          newSheet = sheets[i];
+          try { if (sheets[i].getFormUrl()) break; } catch (err) {}
+        }
+      }
+      if (!newSheet) {
+        for (i = 0; i < sheets.length; i++) {
+          if (!isSyncTab_(sheets[i].getName())) {
+            try {
+              if (sheets[i].getFormUrl() === formUrl) {
+                newSheet = sheets[i];
+                break;
+              }
+            } catch (err) {}
+          }
+        }
+      }
+      if (!newSheet) throw new Error('Created registration form but could not find its response tab');
+
+      formatFormTextCols_(newSheet);
+      props.setProperty('FORM_TAB', newSheet.getName());
+      props.setProperty('FORM_URL', formUrl);
+      didCreateForm = true;
+    } else if (resolved.sheet) {
+      formatFormTextCols_(resolved.sheet);
+    }
+
+    ensureFormTrigger_(ss);
+    if (!applyFormStartRow_(props, opts.formStartRow) && didCreateForm) {
+      props.deleteProperty('FORM_START_ROW');
+    }
+    SpreadsheetApp.flush();
+    return ping_();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function preview_(req) {
-  var tab = String(req.tab);
-  if (tab !== FORM_TAB && !Object.prototype.hasOwnProperty.call(TABS, tab)) throw new Error('unknown tab');
+  var tab = req.tab === undefined || req.tab === null ? '' : String(req.tab);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var resolved = resolveFormSheet_(ss);
+  var sheet = null;
+  var resolvedTab = null;
+
+  if (tab === '__FORM__') {
+    sheet = resolved.sheet;
+    resolvedTab = sheet ? sheet.getName() : null;
+  } else if (resolved.sheet && tab === resolved.name) {
+    sheet = resolved.sheet;
+    resolvedTab = resolved.name;
+  } else if (tab === DEFAULT_FORM_TAB) {
+    sheet = ss.getSheetByName(DEFAULT_FORM_TAB) || resolved.sheet;
+    resolvedTab = sheet ? sheet.getName() : null;
+  } else if (isSyncTab_(tab)) {
+    sheet = ss.getSheetByName(tab);
+    resolvedTab = tab;
+  } else if (tab && ss.getSheetByName(tab)) {
+    sheet = ss.getSheetByName(tab);
+    resolvedTab = sheet.getName();
+  } else {
+    throw new Error('unknown tab');
+  }
+
   var limit = Math.min(Math.max(Math.floor(Number(req.limit)) || 50, 1), 50);
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(tab);
-  if (!sheet || sheet.getLastColumn() < 1) return { ok: true, headers: [], rows: [] };
+  if (!sheet || sheet.getLastColumn() < 1) return { ok: true, headers: [], rows: [], resolvedTab: resolvedTab };
   var cols = sheet.getLastColumn();
   var headers = sheet.getRange(1, 1, 1, cols).getValues()[0].map(String);
   var count = Math.min(limit, sheet.getLastRow() - 1);
@@ -144,7 +554,8 @@ function preview_(req) {
     headers: headers,
     rows: rows.map(function (r) {
       return r.map(function (v) { return v instanceof Date ? v.toISOString() : String(v); });
-    })
+    }),
+    resolvedTab: resolvedTab
   };
 }
 
@@ -235,41 +646,89 @@ function pull_(req) {
     });
     if (rows.length) out[tab] = rows;
   });
-  return { ok: true, serverTime: serverTime, rows: out, formRows: formRows_(Number(req.sinceRow) || 1) };
+  var reqAfter = Math.max(1, Math.floor(Number(req.sinceRow)) || 1);
+  var minAfter = Math.max(1, getFormStartRow_() - 1);
+  return { ok: true, serverTime: serverTime, rows: out, formRows: formRows_(Math.max(reqAfter, minAfter)) };
+}
+
+function isBlankCell_(v) {
+  if (v === null || v === undefined || v === '') return true;
+  if (v instanceof Date) return false;
+  return String(v).trim() === '';
 }
 
 function formRows_(afterRow) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_TAB);
+  var sheet = resolveFormSheet_().sheet;
   if (!sheet || sheet.getLastRow() <= afterRow || sheet.getLastColumn() < 1) return [];
   var head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  var coreCols = [];
+  var allCols = [];
+  head.forEach(function (h, i) {
+    if (!h) return;
+    allCols.push(i);
+    if (CORE_FORM_CATS[classifyFormHeader_(h)]) coreCols.push(i);
+  });
+  var checkCols = coreCols.length ? coreCols : allCols;
   var first = Math.max(2, afterRow + 1);
+  if (sheet.getLastRow() < first) return [];
   var data = sheet.getRange(first, 1, sheet.getLastRow() - first + 1, head.length).getValues();
-  return data.map(function (r, n) {
+  var out = [];
+  data.forEach(function (r, n) {
+    var hasValue = false;
+    for (var k = 0; k < checkCols.length; k++) {
+      if (!isBlankCell_(r[checkCols[k]])) {
+        hasValue = true;
+        break;
+      }
+    }
+    if (!hasValue) return;
     var o = { _row: first + n };
     head.forEach(function (h, i) {
       if (h) o[h] = r[i] instanceof Date ? r[i].toISOString() : r[i];
     });
-    return o;
+    out.push(o);
+  });
+  return out;
+}
+
+function findStudentNoCol_(head) {
+  for (var i = 0; i < head.length; i++) {
+    if (FORM_STUDENT_NO_KEYS[normHeader_(head[i])]) return i;
+  }
+  return -1;
+}
+
+function formatFormTextCols_(sheet) {
+  studentNoCol_(sheet);
+  if (sheet.getMaxRows() <= 1 || sheet.getLastColumn() < 1) return;
+  var head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  head.forEach(function (h, i) {
+    var cat = classifyFormHeader_(h);
+    if (cat === 'mobile' || cat === 'studentNo') {
+      sheet.getRange(2, i + 1, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
+    }
   });
 }
 
 function studentNoCol_(sheet) {
   var lastCol = Math.max(sheet.getLastColumn(), 1);
   var head = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
-  var i = head.indexOf(STUDENT_NO_HEADER);
+  var i = findStudentNoCol_(head);
   if (i >= 0) return i + 1;
   var col = head.length + 1;
   if (head.length === 1 && head[0] === '') col = 1;
   sheet.getRange(1, col).setValue(STUDENT_NO_HEADER);
-  sheet.getRange(2, col, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
+  if (sheet.getMaxRows() > 1) {
+    sheet.getRange(2, col, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
+  }
   return col;
 }
 
 function studentNoFor_(formRow) {
-  var fs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_TAB);
+  var fs = resolveFormSheet_().sheet;
   if (fs && typeof formRow === 'number' && formRow >= 2 && formRow === Math.floor(formRow) && formRow <= fs.getLastRow()) {
     var cell = fs.getRange(formRow, studentNoCol_(fs));
-    var existing = String(cell.getValue());
+    var existing = String(cell.getValue()).trim();
     if (existing) return existing;
     var no = nextStudentNo_();
     cell.setValue(no);
@@ -278,12 +737,16 @@ function studentNoFor_(formRow) {
   return nextStudentNo_();
 }
 
-// Installable trigger: Triggers > Add Trigger > onFormSubmit > From spreadsheet > On form submit.
+// Installable trigger: Study Corner menu sets this up automatically, or Triggers > Add Trigger > onFormSubmit > From spreadsheet > On form submit.
 function onFormSubmit(e) {
+  if (!e || !e.range) return;
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     var sheet = e.range.getSheet();
+    var resolved = resolveFormSheet_();
+    if (!resolved.sheet || sheet.getSheetId() !== resolved.sheet.getSheetId()) return;
+    if (e.range.getRow() < getFormStartRow_()) return;
     var cell = sheet.getRange(e.range.getRow(), studentNoCol_(sheet));
     if (!cell.getValue()) cell.setValue(nextStudentNo_());
   } finally {
@@ -306,11 +769,15 @@ function nextStudentNo_() {
 function maxSerial_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var max = 0;
-  [[ss.getSheetByName('Students'), 'studentNo'], [ss.getSheetByName(FORM_TAB), STUDENT_NO_HEADER]].forEach(function (p) {
+  var pairs = [
+    [ss.getSheetByName('Students'), 'exact_studentNo'],
+    [resolveFormSheet_(ss).sheet, 'form_studentNo']
+  ];
+  pairs.forEach(function (p) {
     var sheet = p[0];
     if (!sheet || sheet.getLastRow() < 2) return;
     var head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
-    var c = head.indexOf(p[1]);
+    var c = p[1] === 'exact_studentNo' ? head.indexOf('studentNo') : findStudentNoCol_(head);
     if (c < 0) return;
     sheet.getRange(2, c + 1, sheet.getLastRow() - 1, 1).getValues().forEach(function (r) {
       var m = /^SC-(\d{5,})-/.exec(String(r[0]));

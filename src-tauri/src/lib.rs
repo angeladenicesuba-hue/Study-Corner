@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod billing;
 pub mod commands;
 pub mod db;
@@ -21,8 +22,10 @@ pub fn run() {
       std::fs::create_dir_all(&dir)?;
       let conn = db::open(&dir.join("study_corner.sqlite")).map_err(|e| e.to_string())?;
       app.manage(Mutex::new(conn));
+      app.manage(backup::BackupDir(dir.join("backups")));
       app.manage(sync::SyncState::default());
       sync::spawn(app.handle().clone());
+      backup::spawn(app.handle().clone());
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
@@ -36,6 +39,13 @@ pub fn run() {
       commands::get_ledger,
       commands::open_shift,
       commands::close_shift,
+      commands::delete_student,
+      commands::delete_sale,
+      commands::delete_expense,
+      backup::list_backups,
+      backup::backup_now,
+      backup::restore_backup,
+      backup::export_backup,
       commands::save_product,
       commands::remove_product,
       commands::add_custom_item_to_visit,
@@ -69,6 +79,8 @@ pub fn run() {
       sync::sheet_lock,
       sync::sheet_reset_pin,
       sync::sheet_connect,
+      sync::sheet_configure,
+      sync::sheet_setup_form,
       sync::sheet_disconnect,
       sync::sync_now,
       sync::sheet_preview,

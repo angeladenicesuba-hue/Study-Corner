@@ -9,6 +9,7 @@ import {
   isClosingSoon,
   hoursForDate,
   DEFAULT_WEEKLY_HOURS,
+  manilaToday,
 } from './billing';
 
 describe('Study Corner Billing Rules (Feb 2, 2026 Price List)', () => {
@@ -66,10 +67,10 @@ describe('Study Corner Billing Rules (Feb 2, 2026 Price List)', () => {
   });
 
   it('validates operating hours (8 AM to 9 PM)', () => {
-    expect(isWithinOperatingHours(new Date('2026-11-11T07:59:00'))).toBe(false);
-    expect(isWithinOperatingHours(new Date('2026-11-11T08:00:00'))).toBe(true);
-    expect(isWithinOperatingHours(new Date('2026-11-11T20:59:00'))).toBe(true);
-    expect(isWithinOperatingHours(new Date('2026-11-11T21:00:00'))).toBe(false);
+    expect(isWithinOperatingHours(new Date('2026-11-11T07:59:00+08:00'))).toBe(false);
+    expect(isWithinOperatingHours(new Date('2026-11-11T08:00:00+08:00'))).toBe(true);
+    expect(isWithinOperatingHours(new Date('2026-11-11T20:59:00+08:00'))).toBe(true);
+    expect(isWithinOperatingHours(new Date('2026-11-11T21:00:00+08:00'))).toBe(false);
   });
 
   it('calculates consecutive-day plan validity accurately', () => {
@@ -111,12 +112,12 @@ describe('Short stays', () => {
 
 describe('Per-weekday hours', () => {
   const settings = { weeklyHours: DEFAULT_WEEKLY_HOURS, openHour: 8, closeHour: 21 };
-  const sat = new Date('2026-11-14T12:00:00');
-  const fri = new Date('2026-11-13T12:00:00');
+  const sat = new Date('2026-11-14T12:00:00+08:00');
+  const fri = new Date('2026-11-13T12:00:00+08:00');
 
   it('closes at 8 PM on weekends and 9 PM on weekdays', () => {
     expect(hoursForDate(settings, sat).close).toBe(20);
-    expect(hoursForDate(settings, new Date('2026-11-15T12:00:00')).close).toBe(20);
+    expect(hoursForDate(settings, new Date('2026-11-15T12:00:00+08:00')).close).toBe(20);
     expect(hoursForDate(settings, fri).close).toBe(21);
   });
 
@@ -127,9 +128,20 @@ describe('Per-weekday hours', () => {
   });
 
   it('flags closing soon and operating hours by the day hours', () => {
-    expect(isClosingSoon(new Date('2026-11-14T19:45:00'), 20)).toBe(true);
-    expect(isClosingSoon(new Date('2026-11-13T19:45:00'), 21)).toBe(false);
-    expect(isWithinOperatingHours(new Date('2026-11-14T20:00:00'), 8, 20)).toBe(false);
+    expect(isClosingSoon(new Date('2026-11-14T19:45:00+08:00'), 20)).toBe(true);
+    expect(isClosingSoon(new Date('2026-11-13T19:45:00+08:00'), 21)).toBe(false);
+    expect(isWithinOperatingHours(new Date('2026-11-14T20:00:00+08:00'), 8, 20)).toBe(false);
+  });
+
+  it('uses Manila time whatever the device time zone is', () => {
+    // 2:30 PM Tuesday in Manila is 10:30 PM Monday in California.
+    const afternoon = new Date('2026-12-01T22:30:00-08:00');
+    expect(isWithinOperatingHours(afternoon, 8, 21)).toBe(true);
+    expect(isClosingSoon(new Date('2026-12-02T20:50:00+08:00'), 21)).toBe(true);
+    // Saturday 7 PM Manila is still Saturday morning in UTC; Sunday 1 AM Manila is Saturday in UTC.
+    expect(hoursForDate(settings, new Date('2026-11-15T01:00:00+08:00')).close).toBe(20);
+    expect(hoursForDate(settings, new Date('2026-11-16T07:00:00+08:00')).close).toBe(21);
+    expect(manilaToday(new Date('2026-12-01T23:30:00Z'))).toBe('2026-12-02');
   });
 
   it('falls back to openHour/closeHour without weeklyHours', () => {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Award, Calendar, CheckCircle2, Clock, CreditCard, Search } from 'lucide-react';
 import {
   AppSettings,
@@ -13,10 +13,10 @@ import {
   computePlanEndDate,
   formatPeso,
   isPlanActiveOnDate,
-  isWithinOperatingHours,
-  hoursForDate,
+  manilaToday,
 } from '@shared/billing';
-import { api } from '../api';
+import { api, StudentHit } from '../api';
+import { StudentSearchPicker, useStudentSearch } from './StudentsView';
 import { PaymentModal } from '../components/PaymentModal';
 
 interface PlansViewProps {
@@ -38,21 +38,22 @@ export const PlansView: React.FC<PlansViewProps> = ({
 }) => {
   const [tab, setTab] = useState<'sell' | 'directory'>('sell');
   const [sellMode, setSellMode] = useState<'plan' | 'member'>('plan');
-  const [customerName, setCustomerName] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState<StudentHit | null>(null);
   const [memberCardNo, setMemberCardNo] = useState('');
-  const [phone, setPhone] = useState('');
   const [isMember, setIsMember] = useState(false);
   const [selectedPlanType, setSelectedPlanType] = useState<'weekly' | 'semi_month' | 'monthly'>('weekly');
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(() => manilaToday());
   const [search, setSearch] = useState('');
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [directoryError, setDirectoryError] = useState<string>('');
   const [pendingCheckout, setPendingCheckout] = useState<{
     title: string;
+    customerName: string;
     lines: SaleLine[];
     isMember: boolean;
-    newMembership?: { customerName: string; memberCardNo: string; phone?: string };
+    newMembership?: { customerId: string; customerName: string; memberCardNo: string; phone?: string };
     newPlan?: {
+      customerId: string;
       customerName: string;
       isMember: boolean;
       planType: 'weekly' | 'semi_month' | 'monthly';
@@ -66,13 +67,14 @@ export const PlansView: React.FC<PlansViewProps> = ({
     settings.plans.find((p) => p.type === selectedPlanType) || settings.plans[0];
   const planPrice = isMember ? selectedPlan.member : selectedPlan.nonMember;
   const computedEnd = computePlanEndDate(startDate, selectedPlan.days);
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const todayYmd = manilaToday();
 
   const handleStartPlanSale = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim()) return;
+    if (!selectedStudent) return;
     setPendingCheckout({
       title: `Sell ${selectedPlan.label} Plan`,
+      customerName: selectedStudent.name,
       isMember,
       lines: [
         {
@@ -84,7 +86,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
         },
       ],
       newPlan: {
-        customerName: customerName.trim(),
+        customerId: selectedStudent.id,
+        customerName: selectedStudent.name,
         isMember,
         planType: selectedPlan.type,
         startDate,
@@ -96,9 +99,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
   const handleStartMembershipSale = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim() || !memberCardNo.trim()) return;
+    if (!selectedStudent || !memberCardNo.trim()) return;
     setPendingCheckout({
       title: 'Sell Lifetime Membership Card',
+      customerName: selectedStudent.name,
       isMember: true,
       lines: [
         {
@@ -110,9 +114,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
         },
       ],
       newMembership: {
-        customerName: customerName.trim(),
+        customerId: selectedStudent.id,
+        customerName: selectedStudent.name,
         memberCardNo: memberCardNo.trim(),
-        phone: phone.trim() || undefined,
+        phone: selectedStudent.phone || undefined,
       },
     });
   };
@@ -121,7 +126,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     if (!pendingCheckout) return;
     const sale = await api.recordSale({
       staffName,
-      customerName: customerName.trim(),
+      customerName: pendingCheckout.customerName,
       isMember: pendingCheckout.isMember,
       lines: pendingCheckout.lines,
       discount,
@@ -130,16 +135,39 @@ export const PlansView: React.FC<PlansViewProps> = ({
       newPlan: pendingCheckout.newPlan,
     });
     setPendingCheckout(null);
-    setCustomerName('');
+    setSelectedStudent(null);
     setMemberCardNo('');
-    setPhone('');
+    setIsMember(false);
     onSaleCompleted(sale);
   };
 
-  const lifetimeMembers = customers.filter((c) => Boolean(c.isMember));
-  const todayHours = hoursForDate(settings, new Date());
-  const withinHours = isWithinOperatingHours(new Date(), todayHours.open, todayHours.close);
-
+  const lifetimeMembers = useMemo(() => customers.filter((c) => Boolean(c.isMember)), [customers]);
+  const dirQuery = search.trim();
+  const { results: dirFuzzyHits } = useStudentSearch(
+    search,
+    customers,
+    50,
+    tab === 'directory' && dirQuery.length > 0
+  );
+  const matchedCustomerIds = useMemo(() => new Set(dirFuzzyHits.map((h) => h.id)), [dirFuzzyHits]);
+  const filteredPlanSubs = useMemo(() => {
+    if (!dirQuery) return planSubs;
+    const q = dirQuery.toLowerCase();
+    return planSubs.filter(
+      (p) => matchedCustomerIds.has(p.customerId) || p.customerName.toLowerCase().includes(q)
+    );
+  }, [planSubs, dirQuery, matchedCustomerIds]);
+  const filteredMembers = useMemo(() => {
+    if (!dirQuery) return lifetimeMembers;
+    const q = dirQuery.toLowerCase();
+    return lifetimeMembers.filter(
+      (c) =>
+        matchedCustomerIds.has(c.id) ||
+        [c.name, c.memberCardNo, c.studentNo, c.phone, c.email, c.school].some(
+          (v) => v && v.toLowerCase().includes(q)
+        )
+    );
+  }, [lifetimeMembers, dirQuery, matchedCustomerIds]);
   const handleQuickTimeInFromDirectory = async (opts: {
     key: string;
     customerId: string;
@@ -158,7 +186,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
         memberCardNo: opts.memberCardNo || null,
         planSubId: opts.planSubId || null,
         notes: null,
-        allowOutsideHours: !withinHours ? true : true,
+        allowOutsideHours: true,
       });
       onCheckedIn?.();
     } catch (err: any) {
@@ -212,7 +240,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
             <button
               type="button"
-              onClick={() => setSellMode('plan')}
+              onClick={() => {
+                setSellMode('plan');
+                setIsMember(Boolean(selectedStudent?.isMember));
+              }}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
                 sellMode === 'plan'
                   ? 'bg-white text-slate-900 shadow-xs'
@@ -241,24 +272,27 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-slate-900">Enroll in Study Plan</h2>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Consecutive days with ₱0 daily time charge during valid dates.
+                  Consecutive days with ₱0 daily time charge during valid dates. Pick a registered student.
                 </p>
               </div>
 
-          <div>
-            <label htmlFor="plan-customer-name" className="block text-sm font-bold text-slate-800">
-              Student / Customer Name
-            </label>
-            <input
-              id="plan-customer-name"
-              type="text"
-              required
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="e.g. Maria Clara"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400"
-            />
-          </div>
+          <StudentSearchPicker
+            id="plan-customer-name"
+            label="Registered Student"
+            placeholder="Search registered student (name, SC no., phone, email)..."
+            customers={customers}
+            planSubs={planSubs}
+            selected={selectedStudent}
+            onSelect={(s) => {
+              setSelectedStudent(s);
+              setIsMember(Boolean(s.isMember));
+            }}
+            onClear={() => {
+              setSelectedStudent(null);
+              setIsMember(false);
+            }}
+            limit={10}
+          />
 
           <div>
             <label className="block text-sm font-bold text-slate-800 mb-1.5">Rate Tier</label>
@@ -342,7 +376,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 tabular-nums"
+            disabled={!selectedStudent}
+            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 tabular-nums disabled:opacity-50"
           >
             Charge {formatPeso(planPrice)}
           </button>
@@ -352,59 +387,47 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-slate-900">Issue Membership Card</h2>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  One-time {formatPeso(settings.membershipCardPrice)} lifetime card unlocking member rates.
+                  One-time {formatPeso(settings.membershipCardPrice)} lifetime card unlocking member rates for a registered student.
                 </p>
               </div>
 
+          <StudentSearchPicker
+            id="member-full-name"
+            label="Registered Student"
+            placeholder="Search registered student (name, SC no., phone, email)..."
+            customers={customers}
+            planSubs={planSubs}
+            selected={selectedStudent}
+            onSelect={(s) => {
+              setSelectedStudent(s);
+              setMemberCardNo(s.memberCardNo || '');
+            }}
+            onClear={() => {
+              setSelectedStudent(null);
+              setMemberCardNo('');
+            }}
+            limit={10}
+          />
+
           <div>
-            <label htmlFor="member-full-name" className="block text-sm font-bold text-slate-800">
-              Student / Customer Name
+            <label htmlFor="new-card-code" className="block text-xs font-semibold text-slate-700">
+              Card Number / Code
             </label>
             <input
-              id="member-full-name"
+              id="new-card-code"
               type="text"
               required
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="e.g. Jose Rizal"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400"
+              value={memberCardNo}
+              onChange={(e) => setMemberCardNo(e.target.value)}
+              placeholder="e.g. SC-2026-001"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400"
             />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="new-card-code" className="block text-xs font-semibold text-slate-700">
-                Card Number / Code
-              </label>
-              <input
-                id="new-card-code"
-                type="text"
-                required
-                value={memberCardNo}
-                onChange={(e) => setMemberCardNo(e.target.value)}
-                placeholder="e.g. SC-2026-001"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="member-phone" className="block text-xs font-semibold text-slate-700">
-                Phone (Optional)
-              </label>
-              <input
-                id="member-phone"
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="09xx xxx xxxx"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
-              />
-            </div>
           </div>
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 tabular-nums"
+            disabled={!selectedStudent || !memberCardNo.trim()}
+            className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.25)] hover:bg-blue-700 tabular-nums disabled:opacity-50"
           >
             Activate Card ({formatPeso(settings.membershipCardPrice)})
           </button>
@@ -422,7 +445,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name or card number..."
+              placeholder="Fuzzy search name, SC no., phone, or card #..."
               aria-label="Search directory"
               className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400"
             />
@@ -438,12 +461,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
             {/* Study Plan Subscriptions */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
               <h2 className="text-base font-bold text-slate-900 mb-3">
-                Study Plans ({planSubs.length})
+                Study Plans ({filteredPlanSubs.length})
               </h2>
               <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
-                {planSubs
-                  .filter((p) => p.customerName.toLowerCase().includes(search.toLowerCase()))
-                  .map((p) => {
+                {filteredPlanSubs.map((p) => {
                     const active = isPlanActiveOnDate(p, todayYmd);
                     const rowKey = `plan-${p.id}`;
                     return (
@@ -493,16 +514,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
             {/* Lifetime Members List */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.04)]">
               <h2 className="text-base font-bold text-slate-900 mb-3">
-                Lifetime Members ({lifetimeMembers.length})
+                Lifetime Members ({filteredMembers.length})
               </h2>
               <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
-                {lifetimeMembers
-                  .filter(
-                    (c) =>
-                      c.name.toLowerCase().includes(search.toLowerCase()) ||
-                      (c.memberCardNo || '').toLowerCase().includes(search.toLowerCase())
-                  )
-                  .map((c) => {
+                {filteredMembers.map((c) => {
                     const rowKey = `member-${c.id}`;
                     const activePlan = planSubs.find(
                       (p) => p.customerId === c.id && isPlanActiveOnDate(p, todayYmd)
@@ -512,7 +527,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                         <div className="min-w-0">
                           <div className="font-bold text-slate-900 truncate">{c.name}</div>
                           <div className="text-xs text-slate-600 tabular-nums">
-                            {c.memberCardNo || 'No Card ID'} {c.phone ? `· ${c.phone}` : ''}
+                            {[c.studentNo, c.memberCardNo || 'No Card ID', c.phone]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -552,7 +569,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       {pendingCheckout && (
         <PaymentModal
           title={pendingCheckout.title}
-          customerName={customerName}
+          customerName={pendingCheckout.customerName}
           isMember={pendingCheckout.isMember}
           lines={pendingCheckout.lines}
           qrPhImageUrl={settings.qrPhImageUrl}

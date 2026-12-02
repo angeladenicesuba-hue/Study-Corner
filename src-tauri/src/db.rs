@@ -173,7 +173,7 @@ pub fn atomic<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> 
     }
 }
 
-fn migrate(conn: &Connection) -> Result<()> {
+pub(crate) fn migrate(conn: &Connection) -> Result<()> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version < 1 {
         atomic(conn, || {
@@ -359,6 +359,13 @@ const DEFAULT_PRODUCTS: &[(&str, &str, i64)] = &[
 ];
 
 /// Same id on every device, so two fresh installs do not seed duplicate products.
+/// Same key, same id on every device, so two devices importing one record make one row.
+pub fn stable_id(key: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(key.as_bytes());
+    uuid::Builder::from_random_bytes(digest[..16].try_into().expect("sha256 is 32 bytes")).into_uuid().to_string()
+}
+
 pub fn seed_product_id(n: usize) -> String {
     format!("00000000-0000-4000-8000-{n:012}")
 }

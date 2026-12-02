@@ -7,11 +7,13 @@ import {
   ChevronDown,
   Copy,
   Share2,
+  Trash2,
   X,
 } from 'lucide-react';
-import { formatPeso } from '@shared/billing';
+import { formatPeso, manilaToday, formatManila } from '@shared/billing';
 import { api, LedgerResponse } from '../api';
 import { LedgerCharts } from '../components/LedgerCharts';
+import { ConfirmDialog, ConfirmRequest } from '../components/ConfirmDialog';
 
 function downloadTextFile(filename: string, content: string) {
   const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8;' });
@@ -33,7 +35,7 @@ interface LedgerViewProps {
 }
 
 export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
-  const [period, setPeriod] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [period, setPeriod] = useState<string>(() => manilaToday());
   const [data, setData] = useState<LedgerResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [activePanel, setActivePanel] = useState<'none' | 'expense' | 'shift'>('none');
@@ -54,6 +56,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
   const exportMenuRef = useRef<HTMLDetailsElement>(null);
   const [csvExport, setCsvExport] = useState<{ filename: string; content: string; copied?: boolean } | null>(null);
   const [showCsvPreview, setShowCsvPreview] = useState<boolean>(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
   const loadLedger = async (targetPeriod = period) => {
     setLoading(true);
@@ -104,7 +107,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
     loadLedger(period);
   };
 
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const todayYmd = manilaToday();
   const currentMonthYm = todayYmd.slice(0, 7);
 
   const handleExportCsv = async (type: 'sales' | 'payments' | 'expenses') => {
@@ -431,7 +434,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
             <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-3 tabular-nums">
               <div className="text-xs text-slate-700 space-y-1">
                 <div>
-                  Opened: <span className="font-bold text-slate-900">{new Date(data.currentShift.openedAt).toLocaleString()}</span>
+                  Opened: <span className="font-bold text-slate-900">{formatManila(data.currentShift.openedAt, true)}</span>
                 </div>
                 <div>
                   Starting Cash: <span className="font-bold text-slate-900">{formatPeso(data.currentShift.openingCash)}</span>
@@ -581,6 +584,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                       <th className="py-2 pr-3 font-semibold">Items</th>
                       <th className="py-2 pr-3 font-semibold">Method</th>
                       <th className="py-2 text-right font-semibold">Total</th>
+                      <th className="w-10 py-2"><span className="sr-only">Delete</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -588,7 +592,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                       <tr key={s.id} className="hover:bg-slate-50">
                         <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">{s.receiptNo}</td>
                         <td className="py-2.5 pr-3 text-slate-600">
-                          {new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatManila(s.createdAt, data.period.length === 7)}
                         </td>
                         <td className="py-2.5 pr-3 font-semibold text-slate-900">
                           {s.customerName}
@@ -605,6 +609,28 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                           {s.payments.map((p) => p.method.toUpperCase()).join(' + ')}
                         </td>
                         <td className="py-2.5 text-right font-extrabold text-slate-900">{formatPeso(s.total)}</td>
+                        <td className="py-1.5 pl-2 text-right">
+                          <DeleteRowButton
+                            label={`Delete receipt ${s.receiptNo}`}
+                            onClick={() =>
+                              setConfirm({
+                                title: `Delete receipt ${s.receiptNo}?`,
+                                message: (
+                                  <>
+                                    {formatPeso(s.total)} from {s.customerName || 'a walk-in'} is removed from the Ledger,
+                                    totals and the sheet. Stock it used is put back. This cannot be undone here.
+                                  </>
+                                ),
+                                confirmLabel: 'Delete receipt',
+                                typeToConfirm: 'DELETE',
+                                onConfirm: async () => {
+                                  await api.deleteSale(s.id);
+                                  await loadLedger();
+                                },
+                              })
+                            }
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -625,18 +651,41 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                     <th className="py-2 pr-3 font-semibold">Particulars</th>
                     <th className="py-2 pr-3 font-semibold">Paid From</th>
                     <th className="py-2 text-right font-semibold">Amount</th>
+                    <th className="w-10 py-2"><span className="sr-only">Delete</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {data.expenses.map((ex) => (
                     <tr key={ex.id} className="hover:bg-slate-50">
                       <td className="py-2.5 pr-3 text-slate-600">
-                        {new Date(ex.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {formatManila(ex.createdAt, data.period.length === 7)}
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-slate-900">{ex.category}</td>
                       <td className="py-2.5 pr-3 text-slate-700">{ex.note || '—'}</td>
                       <td className="py-2.5 pr-3 uppercase font-medium text-slate-700">{ex.method}</td>
                       <td className="py-2.5 text-right font-extrabold text-red-700">{formatPeso(ex.amount)}</td>
+                      <td className="py-1.5 pl-2 text-right">
+                        <DeleteRowButton
+                          label={`Delete ${ex.category} expense`}
+                          onClick={() =>
+                            setConfirm({
+                              title: 'Delete this expense?',
+                              message: (
+                                <>
+                                  {formatPeso(ex.amount)} for {ex.category}
+                                  {ex.note ? ` (${ex.note})` : ''} is removed from the Ledger, totals and the sheet.
+                                  This cannot be undone here.
+                                </>
+                              ),
+                              confirmLabel: 'Delete expense',
+                              onConfirm: async () => {
+                                await api.deleteExpense(ex.id);
+                                await loadLedger();
+                              },
+                            })
+                          }
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -645,6 +694,19 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
           )}
         </div>
       )}
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 };
+
+const DeleteRowButton: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    title={label}
+    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
+  >
+    <Trash2 className="h-3.5 w-3.5" />
+  </button>
+);

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Utensils,
-  UserCheck,
   AlertTriangle,
   ChevronDown,
 } from 'lucide-react';
@@ -28,8 +27,11 @@ import {
   formatPeso,
   isPlanActiveOnDate,
   isWithinOperatingHours,
+  manilaToday,
+  formatManila,
 } from '@shared/billing';
 import { api, StudentHit } from '../api';
+import { StudentSearchPicker } from './StudentsView';
 import { PaymentModal } from '../components/PaymentModal';
 import { OtherItemPad } from '../components/OtherItemPad';
 
@@ -65,15 +67,11 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     lines: SaleLine[];
   } | null>(null);
 
-  // Inline Quick Time-In state
-  const [customerName, setCustomerName] = useState('');
-  const [isMember, setIsMember] = useState(false);
-  const [memberCardNo, setMemberCardNo] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  // Inline Quick Time-In state (strictly registered students)
+  const [selectedStudent, setSelectedStudent] = useState<StudentHit | null>(null);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [showDetails, setShowDetails] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [allowOutsideHours, setAllowOutsideHours] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [timeInError, setTimeInError] = useState('');
@@ -129,35 +127,13 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   };
 
   const now = new Date();
-  const todayYmd = now.toISOString().slice(0, 10);
+  const todayYmd = manilaToday(now);
   const todayHours = hoursForDate(settings, now);
   const withinHours = isWithinOperatingHours(now, todayHours.open, todayHours.close);
-  const [matchingCustomers, setMatches] = useState<StudentHit[]>([]);
-  useEffect(() => {
-    const q = customerName.trim();
-    if (!showSuggestions || !q || selectedCustomerId !== null) {
-      setMatches([]);
-      return;
-    }
-    let live = true;
-    const t = setTimeout(() => {
-      api.searchStudents(q, 6).then(
-        (r) => live && setMatches(r),
-        () => live && setMatches([])
-      );
-    }, 150);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [customerName, showSuggestions, selectedCustomerId]);
 
   const handleSelectCustomer = (c: StudentHit) => {
-    setSelectedCustomerId(c.id);
-    setCustomerName(c.name);
-    setIsMember(Boolean(c.isMember));
-    setMemberCardNo(c.memberCardNo || '');
-    setShowSuggestions(false);
+    setSelectedStudent(c);
+    setTimeInError('');
 
     const activePlan = planSubs.find(
       (p) => p.customerId === c.id && isPlanActiveOnDate(p, todayYmd)
@@ -165,28 +141,32 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
     setSelectedPlanId(activePlan ? activePlan.id : null);
   };
 
+  const handleClearCustomer = () => {
+    setSelectedStudent(null);
+    setSelectedPlanId(null);
+  };
+
   const handleQuickTimeIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim()) {
-      setTimeInError('Enter the customer name to start a session.');
+    if (!selectedStudent) {
+      setTimeInError(
+        'Select a registered student. New students must register via the Google Form and sync first.'
+      );
       return;
     }
     setTimeInError('');
     setSubmitting(true);
     try {
       await api.timeIn({
-        customerId: selectedCustomerId,
-        customerName: customerName.trim(),
-        isMember,
-        memberCardNo: memberCardNo.trim() || null,
+        customerId: selectedStudent.id,
+        customerName: selectedStudent.name,
+        isMember: Boolean(selectedStudent.isMember),
+        memberCardNo: selectedStudent.memberCardNo || null,
         planSubId: selectedPlanId,
         notes: notes.trim() || null,
         allowOutsideHours: !withinHours ? allowOutsideHours : true,
       });
-      setCustomerName('');
-      setIsMember(false);
-      setMemberCardNo('');
-      setSelectedCustomerId(null);
+      setSelectedStudent(null);
       setSelectedPlanId(null);
       setNotes('');
       setShowDetails(false);
@@ -226,104 +206,44 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
       )}
 
       <div className="flex flex-wrap items-center gap-2.5">
-        {/* Name / Card Autocomplete Input */}
-        <div className="relative flex-1 min-w-[200px]">
-          <input
-            id="quick-timein-name"
-            type="text"
-            autoComplete="off"
-            value={customerName}
-            onFocus={() => setShowSuggestions(true)}
-            onChange={(e) => {
-              setCustomerName(e.target.value);
-              setSelectedCustomerId(null);
-              setSelectedPlanId(null);
-              setShowSuggestions(true);
-            }}
-            placeholder="Quick Time In: student name or card # (e.g. Juan)"
-            aria-label="Student or Customer Name"
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-          />
+        <StudentSearchPicker
+          id="quick-timein-name"
+          ariaLabel="Search registered student"
+          placeholder="Quick Time In: search registered student (name, SC no., phone, card #)..."
+          customers={customers}
+          planSubs={planSubs}
+          selected={selectedStudent}
+          onSelect={handleSelectCustomer}
+          onClear={handleClearCustomer}
+          limit={10}
+          className="flex-1 min-w-[220px]"
+        />
 
-          {matchingCustomers.length > 0 && (
-            <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg divide-y divide-slate-100">
-              {matchingCustomers.map((c) => {
-                const activePlan = planSubs.find(
-                  (p) => p.customerId === c.id && isPlanActiveOnDate(p, todayYmd)
-                );
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => handleSelectCustomer(c)}
-                    className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs hover:bg-blue-50"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900">{c.name}</div>
-                      <div className="text-[11px] text-slate-600">
-                        {[c.studentNo, c.phone, c.memberCardNo && `Card: ${c.memberCardNo}`]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {Boolean(c.isMember) && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                          Member
-                        </span>
-                      )}
-                      {activePlan && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
-                          Plan
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        {selectedStudent && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 tabular-nums">
+            {selectedPlanId
+              ? 'Plan Rate (₱0)'
+              : Boolean(selectedStudent.isMember)
+                ? `Member Rate (${formatPeso(baseMember)})`
+                : `Standard Rate (${formatPeso(baseNonMember)})`}
+          </div>
+        )}
 
-        {/* Walk-In / Member 1-Tap Switch */}
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
-          <button
-            type="button"
-            onClick={() => setIsMember(false)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition tabular-nums ${
-              !isMember ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <UserCheck className="h-3.5 w-3.5" />
-            <span>Walk-In ({formatPeso(baseNonMember)})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsMember(true)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition tabular-nums ${
-              isMember ? 'bg-amber-100 text-amber-950 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Award className="h-3.5 w-3.5" />
-            <span>Member ({formatPeso(baseMember)})</span>
-          </button>
-        </div>
-
-        {/* Optional Details Toggle */}
+        {/* Optional Notes Toggle */}
         <button
           type="button"
           onClick={() => setShowDetails((v) => !v)}
           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           aria-expanded={showDetails}
         >
-          <span>Details</span>
+          <span>Notes</span>
           <ChevronDown className={`h-3.5 w-3.5 transition ${showDetails ? 'rotate-180' : ''}`} />
         </button>
 
         {/* Submit Time In */}
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || !selectedStudent}
           className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-[0_2px_6px_rgba(139,58,0,0.2)] hover:bg-blue-700 disabled:opacity-50"
         >
           <Clock className="h-4 w-4" />
@@ -348,15 +268,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
       )}
 
       {showDetails && (
-        <div className="grid gap-2.5 border-t border-slate-100 pt-2.5 sm:grid-cols-2">
-          <input
-            type="text"
-            value={memberCardNo}
-            onChange={(e) => setMemberCardNo(e.target.value)}
-            placeholder="Member Card No. (optional)"
-            aria-label="Member Card Number"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
-          />
+        <div className="border-t border-slate-100 pt-2.5">
           <input
             type="text"
             value={notes}
@@ -386,7 +298,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
           </div>
           <h2 className="mt-4 text-lg font-bold text-slate-900">No Active Sessions</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Type a student name above and tap Time In to start their post-pay timer.
+            Search and select a registered student above and tap Time In to start their post-pay timer.
           </p>
         </div>
       </div>
@@ -416,7 +328,7 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                   <div>
                     <h3 className="text-base font-bold text-slate-900">{v.customerName}</h3>
                     <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                      In {new Date(v.timeIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      In {formatManila(v.timeIn)}
                       {v.notes ? ` · ${v.notes}` : ''}
                     </p>
                   </div>
@@ -450,31 +362,6 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                   </div>
                 </div>
 
-                {/* Ordered Food Items */}
-                {v.foodItems.length > 0 && (
-                  <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 pt-2 text-xs">
-                    {v.foodItems.map((f) => (
-                      <li key={f.id} className="flex items-center justify-between py-1.5 text-slate-800">
-                        <span>
-                          <span className="font-semibold tabular-nums">{f.qty}×</span> {f.itemName}
-                        </span>
-                        <div className="flex items-center gap-2 tabular-nums">
-                          <span className="font-semibold text-slate-900">{formatPeso(f.amount)}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveFood(v.id, f.id)}
-                            className="rounded p-0.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                            title={`Remove ${f.itemName}`}
-                            aria-label={`Remove ${f.itemName}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
                 {/* Inline Quick Add Food Picker */}
                 {isFoodOpen && (
                   <div className="mt-3 border-t border-slate-200 pt-3">
@@ -501,14 +388,40 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
                           key={p.id}
                           type="button"
                           onClick={() => handleAddFood(v.id, p.id)}
+                          title={p.name}
                           className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-left text-xs hover:border-blue-500 hover:bg-blue-50"
                         >
-                          <span className="font-medium text-slate-900 truncate pr-1">{p.name}</span>
+                          <span className="line-clamp-2 pr-1 font-medium leading-tight text-slate-900">{p.name}</span>
                           <span className="shrink-0 font-bold text-blue-700 tabular-nums">{formatPeso(p.price)}</span>
                         </button>
                       ))}
                     </div>
                   </div>
+                )}
+
+                {/* Ordered Food Items */}
+                {v.foodItems.length > 0 && (
+                  <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 pt-2 text-xs">
+                    {v.foodItems.map((f) => (
+                      <li key={f.id} className="flex items-center justify-between py-1.5 text-slate-800">
+                        <span>
+                          <span className="font-semibold tabular-nums">{f.qty}×</span> {f.itemName}
+                        </span>
+                        <div className="flex items-center gap-2 tabular-nums">
+                          <span className="font-semibold text-slate-900">{formatPeso(f.amount)}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFood(v.id, f.id)}
+                            className="rounded p-0.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                            title={`Remove ${f.itemName}`}
+                            aria-label={`Remove ${f.itemName}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
 

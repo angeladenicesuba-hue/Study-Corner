@@ -345,8 +345,9 @@ mod tests {
     fn custom_item_on_a_tab_is_an_other_line_and_touches_no_stock() {
         use crate::commands::{op_add_custom_item, op_preview_checkout, op_time_in, TimeInInput};
         let c = db::open_in_memory().unwrap();
+        let student = db::put(&c, "students", &serde_json::json!({ "name": "Maria", "isMember": 0, "createdAt": NOW })).unwrap();
         let visit = op_time_in(&c, NOW, TimeInInput {
-            customer_id: None, customer_name: "Maria".into(), member_card_no: None, is_member: None,
+            customer_id: Some(s(&student, "id")), customer_name: "Maria".into(), member_card_no: None, is_member: None,
             plan_sub_id: None, notes: None, allow_outside_hours: Some(true),
         }).unwrap();
         let vid = s(&visit, "id");
@@ -360,6 +361,24 @@ mod tests {
         let lines: Vec<SaleLine> = serde_json::from_value(preview["lines"].clone()).unwrap();
         deduct_for_sale(&c, NOW, "sale-1", &lines, "Ana").unwrap();
         assert_eq!(db::list(&c, "stock_moves").unwrap().len(), before);
+    }
+
+    #[test]
+    fn deleting_a_receipt_puts_its_stock_back_and_leaves_the_ledger() {
+        use crate::commands::{op_delete_sale, op_get_ledger};
+        let c = db::open_in_memory().unwrap();
+        let stock = |c: &Connection| by_name(&op_list_inventory(c).unwrap(), "Pancit Canton pack")["stock"].as_i64().unwrap();
+        let before = stock(&c);
+        sell(&c, &db::seed_product_id(18), "Pancit Canton", 3, 25);
+        assert_eq!(stock(&c), before - 3);
+        let sale_id = s(&db::list(&c, "sales").unwrap()[0], "id");
+
+        op_delete_sale(&c, &sale_id).unwrap();
+        assert_eq!(stock(&c), before);
+        let ledger = op_get_ledger(&c, NOW, Some("2026-11".into())).unwrap();
+        assert_eq!((ledger["grossSales"].as_i64(), ledger["sales"].as_array().unwrap().len()), (Some(0), 0));
+        assert!(db::list(&c, "sale_lines").unwrap().is_empty() && db::list(&c, "payments").unwrap().is_empty());
+        assert!(op_delete_sale(&c, &sale_id).is_err(), "already deleted");
     }
 
     #[test]

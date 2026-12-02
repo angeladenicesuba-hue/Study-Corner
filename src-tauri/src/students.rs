@@ -18,6 +18,21 @@ pub fn normalize_email(raw: &str) -> String {
     raw.trim().to_lowercase()
 }
 
+pub fn normalize_member_card(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "na" | "n/a" | "n / a" | "n.a" | "n.a." | "none" | "nil" | "null" | "-" | "--" | "---" | "no" | "wala"
+    ) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
 const ALIASES: &[(&str, &[&str])] = &[
     ("fullName", &["fullname", "name", "studentname", "customername", "nameofstudent"]),
     (
@@ -25,12 +40,30 @@ const ALIASES: &[(&str, &[&str])] = &[
         &["mobilenumber", "mobileno", "mobile", "phone", "phonenumber", "phoneno", "contact", "contactno", "contactnumber", "cellphone", "cellphonenumber", "cellno"],
     ),
     ("email", &["emailaddress", "email", "emailadd"]),
-    ("school", &["schoolcompanyetc", "schoolcompany", "schoolcompanyoffice", "school", "company", "schooloffice", "affiliation"]),
-    ("suggestions", &["suggestions", "suggestion", "comments", "feedback", "remarks"]),
-    ("memberCardNo", &["membercardnumber", "membercardno", "membercard", "cardnumber", "cardno", "memberno", "membershipcardnumber"]),
+    (
+        "school",
+        &[
+            "schoolcompanyetc", "schoolcompany", "schoolcompanyoffice", "school", "company", "schooloffice", "affiliation",
+            "schooluniversitycompany", "schoolorcompany", "nameofschoolcompany", "schoolcompanyaffiliation",
+            "schoolworkcompany", "schooluniversity",
+        ],
+    ),
+    (
+        "suggestions",
+        &["suggestions", "suggestion", "comments", "feedback", "remarks", "suggestionsimprovements", "improvements", "improvement", "commentsimprovements"],
+    ),
+    (
+        "memberCardNo",
+        &[
+            "membercardnumber", "membercardno", "membercard", "cardnumber", "cardno", "memberno", "membershipcardnumber",
+            "oldcard", "membercardnoifany", "membershipcard", "cardid", "idcard",
+        ],
+    ),
     ("studentNo", &["studentno", "studentid", "studentnumber"]),
-    ("timestamp", &["timestamp", "submittedat", "datesubmitted"]),
+    ("timestamp", &["timestamp", "submittedat", "datesubmitted", "timedate", "oras"]),
 ];
+
+const IGNORED_HEADERS: &[&str] = &["ofhour", "ofhours", "out", "timein", "timeout", "noofhours", "hours"];
 
 fn header_key(h: &str) -> String {
     h.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
@@ -41,20 +74,50 @@ pub struct HeaderMap {
     pub unknown: Vec<String>,
 }
 
+fn keyword_fallback(key: &str, fields: &[Option<&'static str>]) -> Option<&'static str> {
+    if !fields.contains(&Some("school")) && (key.contains("school") || key.contains("university") || key.contains("affiliation")) {
+        Some("school")
+    } else if !fields.contains(&Some("suggestions"))
+        && (key.contains("suggest") || key.contains("improv") || key.contains("feedback") || key.contains("comment") || key.contains("remark"))
+    {
+        Some("suggestions")
+    } else if !fields.contains(&Some("memberCardNo"))
+        && (key.contains("card") || key.contains("memberno"))
+        && !key.contains("student")
+    {
+        Some("memberCardNo")
+    } else {
+        None
+    }
+}
+
 pub fn map_headers(headers: &[String]) -> HeaderMap {
-    let mut fields: Vec<Option<&'static str>> = Vec::new();
-    let mut unknown = Vec::new();
-    for h in headers {
-        let key = header_key(h);
+    let keys: Vec<String> = headers.iter().map(|h| header_key(h)).collect();
+    let mut fields: Vec<Option<&'static str>> = Vec::with_capacity(headers.len());
+    for key in &keys {
+        if IGNORED_HEADERS.contains(&key.as_str()) {
+            fields.push(None);
+            continue;
+        }
         let found = ALIASES
             .iter()
             .find(|(canon, aliases)| aliases.contains(&key.as_str()) && !fields.contains(&Some(*canon)))
             .map(|(canon, _)| *canon);
-        if found.is_none() && !key.is_empty() {
-            unknown.push(h.clone());
-        }
         fields.push(found);
     }
+    for i in 0..keys.len() {
+        let key = &keys[i];
+        if fields[i].is_none() && !key.is_empty() && !IGNORED_HEADERS.contains(&key.as_str()) {
+            fields[i] = keyword_fallback(key, &fields);
+        }
+    }
+    let unknown = headers
+        .iter()
+        .zip(&keys)
+        .zip(&fields)
+        .filter(|((_, key), field)| field.is_none() && !key.is_empty() && !IGNORED_HEADERS.contains(&key.as_str()))
+        .map(|((h, _), _)| h.clone())
+        .collect();
     HeaderMap { fields, unknown }
 }
 
@@ -98,8 +161,6 @@ pub enum Match {
     New,
     /// Only the name resembles these students: staff must confirm.
     PossibleDuplicate { candidates: Vec<String> },
-    /// Same email or mobile as an earlier form row (index into the input).
-    DuplicateOfRow(usize),
 }
 
 fn get<'a>(r: &'a Record, k: &str) -> &'a str {
@@ -110,57 +171,57 @@ fn get<'a>(r: &'a Record, k: &str) -> &'a str {
 fn keys(r: &Record) -> [Option<String>; 3] {
     let email = Some(normalize_email(get(r, "email"))).filter(|e| !e.is_empty());
     let mobile = normalize_mobile(get(r, "mobile"));
-    let card = Some(get(r, "memberCardNo").replace(' ', "").to_uppercase()).filter(|c| !c.is_empty());
+    let card = normalize_member_card(get(r, "memberCardNo")).map(|c| c.replace(' ', "").to_uppercase());
     [email, mobile, card]
 }
 
 fn name_similar(a: &str, b: &str) -> bool {
     let (ta, tb) = (tokens(a), tokens(b));
     let (short, long) = if ta.len() <= tb.len() { (ta, tb) } else { (tb, ta) };
-    short.len() >= 2
-        && short.iter().all(|s| long.iter().any(|l| l == s || (s.len() >= 4 && edit_distance(s, l) <= max_typos(s).min(1))))
+    (!short.is_empty() && short == long)
+        || short.len() >= 2 && short.iter().all(|s| long.iter().any(|l| l == s || (s.len() >= 4 && edit_distance(s, l) <= max_typos(s).min(1))))
 }
 
 fn fill_for(form: &Record, student: &Record) -> Record {
     FILLABLE
         .iter()
-        .filter(|f| get(student, f).is_empty() && !get(form, f).is_empty())
-        .map(|f| {
+        .filter(|f| {
+            let empty_on_student = if **f == "memberCardNo" {
+                normalize_member_card(get(student, f)).is_none()
+            } else {
+                get(student, f).is_empty()
+            };
+            empty_on_student && !get(form, f).is_empty()
+        })
+        .filter_map(|f| {
             let v = get(form, f);
             let v = match *f {
                 "mobile" => normalize_mobile(v).unwrap_or_else(|| v.to_string()),
                 "email" => normalize_email(v),
+                "memberCardNo" => normalize_member_card(v)?,
                 _ => v.to_string(),
             };
-            (f.to_string(), v)
+            Some((f.to_string(), v))
         })
         .collect()
 }
 
-pub fn match_rows(forms: &[Record], students: &[Record]) -> Vec<Match> {
-    let student_keys: Vec<_> = students.iter().map(keys).collect();
-    let form_keys: Vec<_> = forms.iter().map(keys).collect();
-    let shares_contact = |a: &[Option<String>; 3], b: &[Option<String>; 3]| (0..2).any(|k| a[k].is_some() && a[k] == b[k]);
-
-    (0..forms.len())
-        .map(|i| {
-            if let Some(j) = (0..i).find(|&j| shares_contact(&form_keys[j], &form_keys[i])) {
-                return Match::DuplicateOfRow(j);
-            }
-            for k in 0..3 {
-                let Some(key) = &form_keys[i][k] else { continue };
-                if let Some(s) = student_keys.iter().position(|sk| sk[k].as_ref() == Some(key)) {
-                    return Match::Link { student_id: get(&students[s], "id").to_string(), fill: fill_for(&forms[i], &students[s]) };
-                }
-            }
-            let candidates: Vec<String> = students
-                .iter()
-                .filter(|s| name_similar(get(&forms[i], "fullName"), get(s, "fullName")))
-                .map(|s| get(s, "id").to_string())
-                .collect();
-            if candidates.is_empty() { Match::New } else { Match::PossibleDuplicate { candidates } }
-        })
-        .collect()
+/// Matches one form row against students. Callers import rows in order and add each new
+/// student to `students`, so a person who submits the form twice is matched to their first row.
+pub fn match_row(form: &Record, students: &[Record]) -> Match {
+    let form_keys = keys(form);
+    for (k, key) in form_keys.iter().enumerate() {
+        let Some(key) = key else { continue };
+        if let Some(s) = students.iter().find(|s| keys(s)[k].as_ref() == Some(key)) {
+            return Match::Link { student_id: get(s, "id").to_string(), fill: fill_for(form, s) };
+        }
+    }
+    let candidates: Vec<String> = students
+        .iter()
+        .filter(|s| name_similar(get(form, "fullName"), get(s, "fullName")))
+        .map(|s| get(s, "id").to_string())
+        .collect();
+    if candidates.is_empty() { Match::New } else { Match::PossibleDuplicate { candidates } }
 }
 
 #[cfg(test)]
@@ -193,6 +254,24 @@ mod tests {
             .collect()
     }
 
+    /// Imports rows in order like sync does: each new student becomes matchable by later rows.
+    fn match_rows(forms: &[Record], students: &[Record]) -> Vec<Match> {
+        let mut known = students.to_vec();
+        forms
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let m = match_row(f, &known);
+                if m == Match::New {
+                    let mut s = f.clone();
+                    s.insert("id".into(), format!("new{i}"));
+                    known.push(s);
+                }
+                m
+            })
+            .collect()
+    }
+
     #[test]
     fn fixture_cases() {
         let m = match_rows(&form_records(), &existing());
@@ -209,7 +288,7 @@ mod tests {
         assert!(!fill.contains_key("mobile") && !fill.contains_key("fullName"));
 
         assert_eq!(m[3], Match::New);
-        assert_eq!(m[4], Match::DuplicateOfRow(1));
+        assert!(matches!(&m[4], Match::Link { student_id, .. } if student_id == "new1"), "re-registration: {:?}", m[4]);
         assert_eq!(m[5], Match::New);
 
         let linked: Vec<_> = m.iter().filter_map(|x| if let Match::Link { student_id, .. } = x { Some(student_id.as_str()) } else { None }).collect();
@@ -244,7 +323,8 @@ mod tests {
         let form: Record = [("fullName", "Mark Villanueva")].map(|(k, v)| (k.into(), v.into())).into_iter().collect();
         assert_eq!(match_rows(&[form], &existing()), vec![Match::PossibleDuplicate { candidates: vec!["3".into()] }]);
         let single: Record = [("fullName", "Mark")].map(|(k, v)| (k.into(), v.into())).into_iter().collect();
-        assert_eq!(match_rows(&[single], &existing()), vec![Match::New]);
+        assert_eq!(match_rows(std::slice::from_ref(&single), &existing()), vec![Match::New]);
+        assert_eq!(match_rows(&[single.clone(), single], &[]), vec![Match::New, Match::PossibleDuplicate { candidates: vec!["new0".into()] }]);
     }
 
     #[test]
@@ -277,5 +357,81 @@ mod tests {
             let s = random_suffix();
             assert!(parse_student_no(&format_student_no(1, &s)).is_some(), "{s}");
         }
+    }
+
+    #[test]
+    fn localized_mga_tugon_headers_and_staff_columns() {
+        let headers: Vec<String> = [
+            "TIMESTAMP",
+            "NAME",
+            "Email",
+            "Mobile Number",
+            "School / University / Company",
+            "Suggestions / Improvements",
+            "Member Card No.",
+            "of Hour",
+            "out",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let m = map_headers(&headers);
+        assert!(m.unknown.is_empty(), "{:?}", m.unknown);
+        assert_eq!(
+            m.fields,
+            vec![
+                Some("timestamp"),
+                Some("fullName"),
+                Some("email"),
+                Some("mobile"),
+                Some("school"),
+                Some("suggestions"),
+                Some("memberCardNo"),
+                None,
+                None,
+            ]
+        );
+
+        let extra: Vec<String> = [
+            "Oras",
+            "Name of School / Company",
+            "Comments & Improvements",
+            "Old Card (CAI)",
+            "Student Card",
+            "Time In",
+            "Time Out",
+            "No. of Hours",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let m2 = map_headers(&extra);
+        assert_eq!(m2.fields[0], Some("timestamp"));
+        assert_eq!(m2.fields[1], Some("school"));
+        assert_eq!(m2.fields[2], Some("suggestions"));
+        assert_eq!(m2.fields[3], Some("memberCardNo"));
+        assert_eq!(m2.unknown, vec!["Student Card"]);
+    }
+
+    #[test]
+    fn placeholder_member_cards_are_ignored_in_matching() {
+        for raw in ["", "  ", "na", "N/A", "none", "NONE", "nil", "null", "-", "--", "no", "wala"] {
+            assert_eq!(normalize_member_card(raw), None, "{raw}");
+        }
+        assert_eq!(normalize_member_card(" sc-0004 ").as_deref(), Some("sc-0004"));
+
+        let s1: Record = [("id", "1"), ("fullName", "Alice"), ("memberCardNo", "N/A")]
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+        let f1: Record = [("fullName", "Bob"), ("memberCardNo", "na")]
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+        let f2: Record = [("fullName", "Carol"), ("memberCardNo", "none")]
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+        assert_eq!(match_rows(&[f1, f2], &[s1]), vec![Match::New, Match::New]);
     }
 }

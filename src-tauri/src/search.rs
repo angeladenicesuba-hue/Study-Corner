@@ -63,7 +63,7 @@ fn field<'a>(r: &'a Record, k: &str) -> &'a str {
 }
 
 /// Ranked student ids. Every query token must match some name, mobile,
-/// member card or Student No. token (exact, prefix, or within a typo).
+/// email, school, member card or Student No. token (exact, prefix, or within a typo).
 pub fn search(query: &str, students: &[Record], limit: usize) -> Vec<String> {
     if let Some(mobile) = normalize_mobile(query) {
         let hits: Vec<String> = students
@@ -85,6 +85,8 @@ pub fn search(query: &str, students: &[Record], limit: usize) -> Vec<String> {
             let mut fields = tokens(field(s, "fullName"));
             fields.extend(tokens(field(s, "memberCardNo")));
             fields.extend(tokens(field(s, "studentNo")));
+            fields.extend(tokens(field(s, "email")));
+            fields.extend(tokens(field(s, "school")));
             fields.push(field(s, "mobile").chars().filter(char::is_ascii_digit).collect());
             let mut total = 0;
             for t in &q {
@@ -153,5 +155,22 @@ mod tests {
         assert_eq!(edit_distance("jhon", "john"), 1);
         assert_eq!(edit_distance("abc", "abc"), 0);
         assert_eq!(edit_distance("kitten", "sitting"), 3);
+    }
+
+    #[test]
+    fn email_and_school_fuzzy_search() {
+        let mut a = st("1", "Kristine Bautista", "09175550199", "", "SC-00001-K7QX");
+        a.insert("email".into(), "kj.bautista@gmail.com".into());
+        a.insert("school".into(), "PUP Sta. Mesa".into());
+
+        let mut b = st("2", "Juan Dela Cruz", "09181112222", "", "SC-00002-H4TR");
+        b.insert("email".into(), "juan.dc@example.com".into());
+        b.insert("school".into(), "Ateneo de Manila".into());
+
+        let list = vec![a, b];
+        assert_eq!(search("bautista@gmail.com", &list, 5), vec!["1"]);
+        assert_eq!(search("bautitsa", &list, 5), vec!["1"]);
+        assert_eq!(search("pup mesa", &list, 5), vec!["1"]);
+        assert_eq!(search("atneo", &list, 5), vec!["2"]);
     }
 }

@@ -27,6 +27,36 @@ export const DEFAULT_SHORT_STAY_RULES: ShortStayRule[] = [
   { upToMinutes: 60, nonMember: 50, member: 50 },
 ];
 
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** A Date whose UTC fields read Manila wall-clock time, whatever the device time zone is. */
+function manilaClock(date: Date): Date {
+  return new Date(date.getTime() + MANILA_OFFSET_MS);
+}
+
+/** Today's date in Manila as YYYY-MM-DD. */
+export function manilaToday(date: Date = new Date()): string {
+  return manilaClock(date).toISOString().slice(0, 10);
+}
+
+/** Manila hour (0-23) and day of month of a timestamp, for charts. */
+export function manilaHour(iso: string): number {
+  return manilaClock(new Date(iso)).getUTCHours();
+}
+export function manilaDayOfMonth(iso: string): number {
+  return manilaClock(new Date(iso)).getUTCDate();
+}
+
+/** Formats a timestamp in Manila time, e.g. "2:30 PM" or with the date. */
+export function formatManila(iso: string, withDate = false): string {
+  return new Date(iso).toLocaleString('en-PH', {
+    timeZone: 'Asia/Manila',
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(withDate ? { year: 'numeric', month: 'short', day: 'numeric' } : {}),
+  });
+}
+
 /**
  * Hours for the weekday of `date`. Older settings without weeklyHours
  * fall back to openHour/closeHour for every day.
@@ -35,7 +65,7 @@ export function hoursForDate(
   settings: { weeklyHours?: DayHours[]; openHour: number; closeHour: number },
   date: Date
 ): DayHours {
-  const day = settings.weeklyHours?.[date.getDay()];
+  const day = settings.weeklyHours?.[manilaClock(date).getUTCDay()];
   return day ?? { open: settings.openHour, close: settings.closeHour };
 }
 
@@ -49,7 +79,6 @@ export function billableHours(minutes: number): number {
   return Math.max(1, Math.ceil(minutes / 60));
 }
 
-const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 const ISO_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /** Parses an ISO timestamp, treating offset-free timestamps as Manila (+08:00) time. */
@@ -146,7 +175,7 @@ export function isWithinOperatingHours(
   openHour: number = DEFAULT_OPEN_HOUR,
   closeHour: number = DEFAULT_CLOSE_HOUR
 ): boolean {
-  const h = date.getHours();
+  const h = manilaClock(date).getUTCHours();
   return h >= openHour && h < closeHour;
 }
 
@@ -157,8 +186,9 @@ export function isClosingSoon(
   date: Date,
   closeHour: number = DEFAULT_CLOSE_HOUR
 ): boolean {
-  const h = date.getHours();
-  const m = date.getMinutes();
+  const clock = manilaClock(date);
+  const h = clock.getUTCHours();
+  const m = clock.getUTCMinutes();
   return h === closeHour - 1 && m >= 45;
 }
 

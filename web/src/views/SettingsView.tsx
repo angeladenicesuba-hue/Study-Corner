@@ -20,6 +20,8 @@ import {
 import { AppSettings, Product } from '@shared/types';
 import { DEFAULT_WEEKLY_HOURS } from '@shared/billing';
 import { api, SheetStatus } from '../api';
+import { BackupsCard } from '../components/BackupsCard';
+import { ConfirmDialog, ConfirmRequest } from '../components/ConfirmDialog';
 import { SheetView } from './SheetView';
 import { ProductThumb } from './FoodPosView';
 import { toProductThumbnail } from '../imageResize';
@@ -152,12 +154,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onRefresh();
   };
 
-  const handleRemoveProduct = async (p: Product) => {
-    if (!window.confirm(`Remove ${p.name} from the menu? Past receipts keep it.`)) return;
-    await api.removeProduct(p.id);
-    setBanner(`${p.name} removed from the menu.`);
-    onRefresh();
-  };
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+
+  const handleRemoveProduct = (p: Product) =>
+    setConfirm({
+      title: `Remove ${p.name}?`,
+      message: 'It leaves the menu on every device. Past receipts keep it.',
+      confirmLabel: 'Remove item',
+      onConfirm: async () => {
+        await api.removeProduct(p.id);
+        setBanner(`${p.name} removed from the menu.`);
+        onRefresh();
+      },
+    });
 
   const handleUpdateProductPrice = async (p: Product, newPrice: number) => {
     if (isNaN(newPrice) || newPrice < 0) return;
@@ -242,7 +251,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
-            <span>App Info</span>
+            <span>Backups & App</span>
           </button>
         </div>
       </div>
@@ -755,6 +764,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Tab 4: App info & updates */}
       {tab === 'sync' && (
         <div className="mx-auto max-w-2xl space-y-5">
+          <BackupsCard onRestored={onRefresh} />
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_8px_rgba(45,22,6,0.04)] space-y-5">
             <div>
               <h2 className="text-lg font-bold text-slate-900">App Version & Device Tools</h2>
@@ -842,6 +852,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 };

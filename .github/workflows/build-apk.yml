@@ -92,16 +92,31 @@ jobs:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 secret missing. Refusing to publish a debug APK."
+          MISSING_SECRETS=""
+          for SECRET_NAME in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!SECRET_NAME:-}" ]; then
+              MISSING_SECRETS="${MISSING_SECRETS:+$MISSING_SECRETS, }$SECRET_NAME"
+            fi
+          done
+          if [ -n "$MISSING_SECRETS" ]; then
+            echo "::error::Missing required Android signing secret(s): $MISSING_SECRETS. Refusing to publish a debug APK."
             exit 1
           fi
           mkdir -p release-assets
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+          trap 'rm -f release-keystore.jks aligned.apk' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > release-keystore.jks
+          if [ ! -s release-keystore.jks ]; then
+            echo "::error::Decoded ANDROID_KEYSTORE_BASE64 produced an empty keystore."
+            exit 1
+          fi
           # versionCode must grow every build so in-app updates install over the old APK.
           npx tauri android build --apk --target aarch64 \
             --config "{\"bundle\":{\"android\":{\"versionCode\":$((1000000 + GITHUB_RUN_NUMBER))}}}"
           UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "::error::No release APK found under src-tauri/gen/android/app/build/outputs/apk."
+            exit 1
+          fi
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED_APK" aligned.apk
           "$BUILD_TOOLS/apksigner" sign \
@@ -111,7 +126,8 @@ jobs:
             --key-pass "pass:$ANDROID_KEY_PASSWORD" \
             --out release-assets/Study-Corner-POS.apk \
             aligned.apk
-          rm -f release-keystore.jks
+          rm -f release-keystore.jks aligned.apk
+          "$BUILD_TOOLS/apksigner" verify release-assets/Study-Corner-POS.apk
           ls -la release-assets
 
       - name: Upload APK Artifact
@@ -150,10 +166,25 @@ jobs:
         shell: bash
         run: |
           mkdir -p release-assets
-          EXE_FILE=$(find src-tauri/target/release/bundle/nsis -name "*.exe" | head -n 1)
-          MSI_FILE=$(find src-tauri/target/release/bundle/msi -name "*.msi" | head -n 1)
-          [ -n "$EXE_FILE" ] && cp "$EXE_FILE" release-assets/Study-Corner-POS-Setup.exe
-          [ -n "$MSI_FILE" ] && cp "$MSI_FILE" release-assets/Study-Corner-POS.msi
+          EXE_FILE=""
+          MSI_FILE=""
+          if [ -d src-tauri/target/release/bundle/nsis ]; then
+            EXE_FILE=$(find src-tauri/target/release/bundle/nsis -name "*.exe" | head -n 1)
+          fi
+          if [ -d src-tauri/target/release/bundle/msi ]; then
+            MSI_FILE=$(find src-tauri/target/release/bundle/msi -name "*.msi" | head -n 1)
+          fi
+          if [ -z "$EXE_FILE" ] && [ -z "$MSI_FILE" ]; then
+            echo "::error::No Windows installers (.exe or .msi) found under src-tauri/target/release/bundle."
+            exit 1
+          fi
+          if [ -n "$EXE_FILE" ]; then
+            cp "$EXE_FILE" release-assets/Study-Corner-POS-Setup.exe
+          fi
+          if [ -n "$MSI_FILE" ]; then
+            cp "$MSI_FILE" release-assets/Study-Corner-POS.msi
+          fi
+          ls -la release-assets
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
@@ -189,7 +220,7 @@ jobs:
             "buildNumber": ${{ github.run_number }},
             "commit": "${GITHUB_SHA::7}",
             "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "apkUrl": "https://github.com/angeladenicesuba-hue/Study-Corner/releases/download/latest/Study-Corner-POS.apk"
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/Study-Corner-POS.apk"
           }
           EOF
 

@@ -64,6 +64,11 @@ export interface Customer {
   isMember: number; // 1 or 0
   phone: string | null;
   createdAt: string;
+  studentNo?: string | null;
+  email?: string | null;
+  school?: string | null;
+  suggestions?: string | null;
+  formRow?: number | null;
 }
 
 export interface PlanSub {
