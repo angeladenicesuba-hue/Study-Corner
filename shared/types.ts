@@ -191,6 +191,9 @@ export interface RoomRates {
   tiers: RoomTier[];
   maxPax: number;
   extensionPerHour: number;
+  /** Suggested downpayment (₱); staff can take any amount up to the room total. */
+  downpaymentDefault: number;
+  /** Unused; older app versions still read it. */
   downpaymentPct: number;
   refundPct: number;
 }

@@ -11,6 +11,7 @@ import {
   SaleRecord,
 } from '@shared/types';
 import { formatPeso, manilaToday } from '@shared/billing';
+import { bookingSteps } from '@shared/roomSteps';
 import { api, RoomHours, RoomSaleResult } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
 
@@ -294,7 +295,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
                 <span className="text-xl font-extrabold text-blue-700">{formatPeso(quote.total)}</span>
               </div>
               <div className="flex justify-between text-xs text-slate-700">
-                <span>Downpayment ({rates.downpaymentPct}%) to reserve</span>
+                <span>Downpayment to reserve (any amount)</span>
                 <span className="font-bold text-slate-900">{formatPeso(quote.downpayment)}</span>
               </div>
             </div>
@@ -335,7 +336,11 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
+  const [down, setDown] = useState(String(b.downpayment));
+  const downAmount = Math.floor(Number(down));
+  const downOk = Number.isFinite(downAmount) && downAmount >= 1 && downAmount <= b.total;
   const open = b.status === 'pending' || b.status === 'reserved' || b.status === 'in_use';
+  const steps = bookingSteps(b);
 
   const run = async (fn: () => Promise<RoomBooking>) => {
     setError('');
@@ -380,6 +385,28 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
           {b.notes && <span className="text-xs text-slate-600">{b.notes}</span>}
         </div>
 
+        {steps && (
+          <ol className="grid grid-cols-4 gap-2" aria-label="Booking steps">
+            {steps.map((s, i) => (
+              <li key={s.label} aria-current={s.state === 'current' ? 'step' : undefined} className="min-w-0 space-y-1">
+                {s.state === 'done' ? (
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden />
+                ) : (
+                  <span
+                    className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
+                      s.state === 'current' ? 'bg-blue-700 text-white' : 'border border-slate-300 text-slate-500'
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
+                )}
+                <p className={`text-xs font-bold leading-tight ${s.state === 'todo' ? 'text-slate-500' : 'text-slate-900'}`}>{s.label}</p>
+                <p className={`text-[11px] leading-snug ${s.state === 'current' ? 'font-semibold text-blue-800' : 'text-slate-600'}`}>{s.detail}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+
         <div className="space-y-1.5 text-sm">
           <div className="flex justify-between text-slate-700">
             <span>Room</span>
@@ -418,12 +445,29 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
             <span>Paid</span>
             <span className="font-semibold text-slate-900">{formatPeso(b.paid)}</span>
           </div>
-          {open && (
+          {open && b.status !== 'pending' && (
             <div className="flex items-baseline justify-between">
-              <span className="font-bold text-slate-800">{b.status === 'pending' ? 'Downpayment due' : 'Balance'}</span>
-              <span className="text-xl font-extrabold text-blue-700">
-                {formatPeso(b.status === 'pending' ? b.downpayment : b.balance)}
-              </span>
+              <span className="font-bold text-slate-800">Balance</span>
+              <span className="text-xl font-extrabold text-blue-700">{formatPeso(b.balance)}</span>
+            </div>
+          )}
+          {b.status === 'pending' && (
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <label htmlFor="down-amount" className="font-bold text-slate-800">Downpayment now</label>
+                <p className="text-xs text-slate-600">Any amount up to {formatPeso(b.total)}. The rest is paid at checkout.</p>
+              </div>
+              <input
+                id="down-amount"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={b.total}
+                value={down}
+                onChange={(e) => setDown(e.target.value)}
+                aria-invalid={!downOk}
+                className="w-32 rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-xl font-extrabold tabular-nums text-blue-700"
+              />
             </div>
           )}
         </div>
@@ -486,8 +530,8 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
                 </button>
               )}
               {b.status === 'pending' && (
-                <button type="button" className={primaryBtn} onClick={() => setPaying('down')}>
-                  <CheckCircle2 className="h-4 w-4" /> Take downpayment {formatPeso(b.downpayment)}
+                <button type="button" disabled={!downOk} className={primaryBtn} onClick={() => setPaying('down')}>
+                  <CheckCircle2 className="h-4 w-4" /> Take downpayment {downOk ? formatPeso(downAmount) : ''}
                 </button>
               )}
               {b.status === 'reserved' && (
@@ -510,10 +554,10 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
           title="Meeting Room downpayment"
           customerName={b.customerName}
           isMember={false}
-          lines={[{ type: 'room', item: 'Meeting Room downpayment', qty: 1, unitPrice: b.downpayment, amount: b.downpayment }]}
+          lines={[{ type: 'room', item: 'Meeting Room downpayment', qty: 1, unitPrice: downAmount, amount: downAmount }]}
           qrPhImageUrl={settings.qrPhImageUrl}
           onCancel={() => setPaying(null)}
-          onConfirm={async (payments) => settle(await api.payRoomDownpayment(b.id, payments, staffName))}
+          onConfirm={async (payments) => settle(await api.payRoomDownpayment(b.id, downAmount, payments, staffName))}
         />
       )}
       {paying === 'checkout' && (
@@ -779,7 +823,7 @@ export const RoomRatesCard: React.FC<{ settings: AppSettings; onSaved: () => voi
           [
             ['maxPax', 'Max persons'],
             ['extensionPerHour', 'Extension / hour (₱)'],
-            ['downpaymentPct', 'Downpayment (%)'],
+            ['downpaymentDefault', 'Default downpayment (₱)'],
             ['refundPct', 'Cancel refund (%)'],
           ] as const
         ).map(([key, text]) => (

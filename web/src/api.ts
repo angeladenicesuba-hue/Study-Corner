@@ -292,8 +292,8 @@ export const api = {
   createRoomBooking: (input: RoomBookingInput) => call<RoomBooking>('create_room_booking', { input }),
   updateRoomBooking: (id: string, input: RoomBookingInput) =>
     call<RoomBooking>('update_room_booking', { id, input }),
-  payRoomDownpayment: (id: string, payments: PaymentInput[], staffName: string) =>
-    call<RoomSaleResult>('pay_room_downpayment', { id, payments, staffName }),
+  payRoomDownpayment: (id: string, amount: number, payments: PaymentInput[], staffName: string) =>
+    call<RoomSaleResult>('pay_room_downpayment', { id, amount, payments, staffName }),
   startRoomBooking: (id: string) => call<RoomBooking>('start_room_booking', { id }),
   extendRoomBooking: (id: string, hours: number) => call<RoomBooking>('extend_room_booking', { id, hours }),
   addRoomCharge: (bookingId: string, label: string, amount: number) =>
