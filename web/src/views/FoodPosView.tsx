@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Beef,
   CheckCircle2,
@@ -28,6 +28,7 @@ import {
 } from '@shared/types';
 import { formatPeso } from '@shared/billing';
 import { api } from '../api';
+import { offerUndo, useIntent } from '../intent';
 import { PaymentModal } from '../components/PaymentModal';
 import { OtherItemPad } from '../components/OtherItemPad';
 import { StockView } from './StockView';
@@ -149,11 +150,34 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
   const cartLines = [...productLines, ...otherLines];
   const cartTotal = cartLines.reduce((s, l) => s + l.amount, 0);
   const cartCount = cartLines.reduce((s, l) => s + l.qty, 0);
+  const showOrderBar = mode === 'sell' && cartLines.length > 0;
+  useEffect(() => {
+    // Lifts the quick-actions button above the order bar (see .sc-fab in index.css).
+    document.documentElement.dataset.orderBar = showOrderBar ? '1' : '';
+    return () => {
+      document.documentElement.dataset.orderBar = '';
+    };
+  }, [showOrderBar]);
 
   const clearCart = () => {
     setCart({});
     setCustomItems([]);
   };
+
+  /** The Clear button: emptying a long order by mistake is one tap to undo. */
+  const clearCartWithUndo = () => {
+    const [keptCart, keptItems] = [cart, customItems];
+    clearCart();
+    offerUndo({
+      message: 'Order cleared.',
+      undo: () => {
+        setCart(keptCart);
+        setCustomItems(keptItems);
+      },
+    });
+  };
+
+  useIntent('sell', () => setMode('sell'));
 
   const handleConfirmPayment = async (payments: PaymentInput[], discount: number) => {
     const sale = await api.recordSale({
@@ -308,7 +332,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
               {cartLines.length > 0 && (
                 <button
                   type="button"
-                  onClick={clearCart}
+                  onClick={clearCartWithUndo}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Clear

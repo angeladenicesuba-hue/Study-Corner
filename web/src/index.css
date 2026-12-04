@@ -286,3 +286,111 @@ html.dark #printable-receipt * {
     min-width: 2.5rem;
   }
 }
+
+/* Motion: short and calm; off when the system asks for reduced motion. */
+html[data-order-bar='1'] .sc-fab {
+  bottom: calc(10.5rem + env(safe-area-inset-bottom));
+}
+.sc-fab {
+  bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .sc-fab,
+  html[data-order-bar='1'] .sc-fab {
+    bottom: 1.5rem;
+  }
+}
+.sc-burst {
+  display: none;
+}
+.sc-toast-timer {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  bottom: 0.25rem;
+  height: 2px;
+  border-radius: 9999px;
+  background: rgb(251 243 236 / 0.45);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* backwards, not both: a finished animation must stop applying, or it keeps a stacking context
+     that traps the tab's sheets under the bottom nav. */
+  .sc-enter {
+    animation: sc-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  .sc-sheet {
+    animation: sc-sheet 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .sc-toast > div {
+    position: relative;
+    animation: sc-sheet 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .sc-toast-timer {
+    transform: scaleX(1);
+    animation: sc-drain linear forwards;
+  }
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+  button {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 120ms;
+  }
+  .sc-pop {
+    animation: sc-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .sc-burst {
+    display: block;
+    position: absolute;
+    inset: 50% auto auto 50%;
+    pointer-events: none;
+  }
+  .sc-burst > span {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px;
+    border-radius: 9999px;
+    background: rgb(var(--blue-500));
+    transform: rotate(calc(var(--i) * 45deg)) translateY(-8px);
+    animation: sc-burst 650ms 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .sc-burst > span:nth-child(even) {
+    background: rgb(var(--emerald-500));
+  }
+}
+
+/* Opacity only: a transform here would make fixed sheets inside the tab follow the wrapper. */
+@keyframes sc-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sc-sheet {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sc-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes sc-pop {
+  0% { transform: scale(0.4); }
+  100% { transform: scale(1); }
+}
+@keyframes sc-burst {
+  from { opacity: 1; transform: rotate(calc(var(--i) * 45deg)) translateY(-8px) scale(1); }
+  to { opacity: 0; transform: rotate(calc(var(--i) * 45deg)) translateY(-22px) scale(0.4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

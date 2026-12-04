@@ -13,6 +13,7 @@ import {
 import { formatPeso, manilaToday } from '@shared/billing';
 import { bookingSteps, downpaymentField } from '@shared/roomSteps';
 import { api, RoomHours, RoomSaleResult } from '../api';
+import { useIntent } from '../intent';
 import { PaymentModal } from '../components/PaymentModal';
 
 const HOUR_PX = 56;
@@ -96,12 +97,18 @@ const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; c
   subtitle,
   onClose,
   children,
-}) => (
+}) => {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  return (
   <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-3">
     <div
       role="dialog"
       aria-label={title}
-      className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+      className="sc-sheet flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
         <div className="min-w-0">
@@ -120,7 +127,8 @@ const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; c
       <div className="flex-1 space-y-4 overflow-y-auto px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] tabular-nums sm:pb-4">{children}</div>
     </div>
   </div>
-);
+  );
+};
 
 const ErrorLine: React.FC<{ text: string }> = ({ text }) =>
   text ? (
@@ -154,6 +162,8 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
   const [saving, setSaving] = useState(false);
   const [typedDown, setTypedDown] = useState<string | null>(editing ? String(editing.downpayment) : null);
   const down = downpaymentField(typedDown, quote?.downpayment, quote?.total);
+  // A reserved booking's downpayment was already taken; editing moves the slot, not the money.
+  const paidAlready = editing?.status === 'reserved';
 
   useEffect(() => {
     let live = true;
@@ -185,7 +195,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
     startAt: `${date}T${start}`,
     endAt: `${date}T${end}`,
     notes,
-    downpayment: down.amount ?? undefined,
+    downpayment: paidAlready ? undefined : down.amount ?? undefined,
   };
 
   useEffect(() => {
@@ -297,16 +307,24 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
                 <span className="font-bold text-slate-800">Total</span>
                 <span className="text-xl font-extrabold text-blue-700">{formatPeso(quote.total)}</span>
               </div>
+              {paidAlready ? (
+                <div className="flex justify-between border-t border-slate-200 pt-3 text-slate-700">
+                  <span>Downpayment paid</span>
+                  <span className="font-bold text-slate-900">{formatPeso(editing.paid)}</span>
+                </div>
+              ) : (
               <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
                 <div className="min-w-0">
                   <label htmlFor="room-down" className="font-bold text-slate-800">Downpayment to reserve</label>
-                  <p className={`text-xs ${down.error ? 'font-semibold text-red-800' : 'text-slate-600'}`}>
-                    {down.error ||
-                      (typedDown === null ? 'Suggested from Room rates. Type any amount.' : (
-                        <button type="button" className="font-semibold text-blue-800 underline" onClick={() => setTypedDown(null)}>
-                          Use suggested {formatPeso(quote.downpayment)}
-                        </button>
-                      ))}
+                  <p className="text-xs text-slate-600">
+                    {down.error && <span className="mr-1.5 font-semibold text-red-800">{down.error}.</span>}
+                    {typedDown === null ? (
+                      'Suggested from Room rates. Type any amount.'
+                    ) : (
+                      <button type="button" className="font-semibold text-blue-800 underline" onClick={() => setTypedDown(null)}>
+                        Use suggested {formatPeso(quote.downpayment)}
+                      </button>
+                    )}
                   </p>
                 </div>
                 <div className="relative w-32 shrink-0">
@@ -324,6 +342,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
                   />
                 </div>
               </div>
+              )}
             </div>
           ) : (
             <p className={quoteError ? 'font-semibold text-red-800' : 'text-slate-600'}>{quoteError || 'Pick a time to see the price.'}</p>
@@ -333,7 +352,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
         <ErrorLine text={error} />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button>
-          <button type="submit" disabled={saving || !quote || !name.trim() || down.amount === null} className={primaryBtn}>
+          <button type="submit" disabled={saving || !quote || !name.trim() || (!paidAlready && down.amount === null)} className={primaryBtn}>
             {saving ? 'Saving...' : editing ? 'Save changes' : 'Create booking'}
           </button>
         </div>
@@ -617,6 +636,10 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
   const [loadError, setLoadError] = useState('');
   const [form, setForm] = useState<FormProps['initial'] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useIntent('newBooking', () => {
+    setSelectedId(null);
+    setForm({ date });
+  });
   const weekStart = weekStartOf(date);
   const rates = settings.roomRates;
 

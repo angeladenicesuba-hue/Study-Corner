@@ -291,9 +291,16 @@ pub fn op_create(conn: &Connection, now: &str, input: RoomBookingInput) -> Resul
 
 pub fn op_update(conn: &Connection, id: &str, input: RoomBookingInput) -> Result<Value> {
     need_name(&input)?;
-    booking_in(conn, id, &["pending", "reserved"], "edit")?;
-    let (quote, start, end) = validated(conn, &RoomBookingInput { id: Some(id.into()), ..input.clone() })?;
-    db::update(conn, "room_bookings", id, &fields(&input, &quote, start, end))?;
+    let b = booking_in(conn, id, &["pending", "reserved"], "edit")?;
+    // Once reserved, the downpayment is money already taken: edits change the slot, not that.
+    let paid = s(&b, "status") == "reserved";
+    let downpayment = if paid { None } else { input.downpayment };
+    let (quote, start, end) = validated(conn, &RoomBookingInput { id: Some(id.into()), downpayment, ..input.clone() })?;
+    let mut row = fields(&input, &quote, start, end);
+    if paid {
+        row["downpayment"] = b["downpayment"].clone();
+    }
+    db::update(conn, "room_bookings", id, &row)?;
     view(conn, id)
 }
 
@@ -670,6 +677,20 @@ mod tests {
         assert_eq!(i(&b, "downpayment"), 700, "AC-7");
         let paid = op_pay_downpayment(&c, NOW, &id, None, cash(700), "Ana").unwrap();
         assert_eq!(i(&paid["booking"], "paid"), 700, "AC-7: payment takes the edited amount");
+    }
+
+    #[test]
+    fn editing_a_paid_booking_keeps_what_was_paid() {
+        let c = conn();
+        let b = op_create(&c, NOW, with_down(input("10:00", "13:00", 4), 300)).unwrap();
+        let id = s(&b, "id");
+        op_pay_downpayment(&c, NOW, &id, None, cash(300), "Ana").unwrap();
+        let mut edit = input("10:00", "14:00", 4);
+        edit.customer_name = "Ana B".into();
+        let b = op_update(&c, &id, edit.clone()).unwrap();
+        assert_eq!((i(&b, "downpayment"), i(&b, "paid")), (300, 300), "no default over a paid amount");
+        let b = op_update(&c, &id, with_down(edit, 900)).unwrap();
+        assert_eq!(i(&b, "downpayment"), 300, "a reserved booking's downpayment is already paid");
     }
 
     #[test]

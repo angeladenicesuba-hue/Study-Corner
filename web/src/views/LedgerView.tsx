@@ -14,6 +14,7 @@ import { formatPeso, manilaToday, formatManila } from '@shared/billing';
 import { api, LedgerResponse } from '../api';
 import { LedgerCharts } from '../components/LedgerCharts';
 import { ConfirmDialog, ConfirmRequest } from '../components/ConfirmDialog';
+import { offerUndo, useIntent } from '../intent';
 
 function downloadTextFile(filename: string, content: string) {
   const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8;' });
@@ -39,6 +40,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
   const [data, setData] = useState<LedgerResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [activePanel, setActivePanel] = useState<'none' | 'expense' | 'shift'>('none');
+  useIntent('expense', () => setActivePanel('expense'));
   const [tableTab, setTableTab] = useState<'sales' | 'expenses'>('sales');
 
   // Expense form
@@ -574,7 +576,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                 No sales recorded for {data.period}.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full text-left text-xs tabular-nums">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-600">
@@ -618,7 +620,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                                 message: (
                                   <>
                                     {formatPeso(s.total)} from {s.customerName || 'a walk-in'} is removed from the Ledger,
-                                    totals and the sheet. Stock it used is put back. This cannot be undone here.
+                                    totals and the sheet. Stock it used is put back. You can undo for a few seconds.
                                   </>
                                 ),
                                 confirmLabel: 'Delete receipt',
@@ -626,6 +628,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                                 onConfirm: async () => {
                                   await api.deleteSale(s.id);
                                   await loadLedger();
+                                  offerUndo({
+                                    message: `Receipt ${s.receiptNo} deleted.`,
+                                    undo: async () => {
+                                      await api.restoreDeleted('sale', s.id);
+                                      await loadLedger();
+                                    },
+                                  });
                                 },
                               })
                             }
@@ -642,7 +651,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
               No expenses recorded for {data.period}.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">
@@ -674,13 +683,20 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                                 <>
                                   {formatPeso(ex.amount)} for {ex.category}
                                   {ex.note ? ` (${ex.note})` : ''} is removed from the Ledger, totals and the sheet.
-                                  This cannot be undone here.
+                                  You can undo for a few seconds.
                                 </>
                               ),
                               confirmLabel: 'Delete expense',
                               onConfirm: async () => {
                                 await api.deleteExpense(ex.id);
                                 await loadLedger();
+                                offerUndo({
+                                  message: `${ex.category} expense deleted.`,
+                                  undo: async () => {
+                                    await api.restoreDeleted('expense', ex.id);
+                                    await loadLedger();
+                                  },
+                                });
                               },
                             })
                           }

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Sun,
   Users,
   DoorOpen,
   Utensils,
@@ -22,12 +23,43 @@ import { RoomView } from './views/RoomView';
 import { SettingsView } from './views/SettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { TutorialModal, hasSeenTutorial } from './components/TutorialModal';
+import { QuickActions } from './components/QuickActions';
+import { UndoToast } from './components/UndoToast';
+import { TodayView } from './views/TodayView';
+import { fireIntent, onIntent, peekIntent, takeIntent } from './intent';
+import { Intent, loadPlace, MainSection, savePlace, shortcutFor, swipeTarget } from './nav';
 
-type SectionId = 'study' | 'food' | 'room' | 'ledger' | 'settings';
+type SectionId = MainSection | 'settings';
+
+/** Screens where an intent's work happens. */
+const INTENT_SECTION: Partial<Record<Intent['kind'], MainSection>> = {
+  timeIn: 'study',
+  newBooking: 'room',
+  sell: 'food',
+  expense: 'ledger',
+};
+
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+/** A swipe that starts here belongs to the control, not to tab switching. */
+function blocksSwipe(el: EventTarget | null): boolean {
+  if (!(el instanceof Element)) return false;
+  if (el.closest('input, textarea, select, [role="dialog"], [role="alertdialog"], [data-no-swipe]')) return true;
+  for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowX;
+    if ((o === 'auto' || o === 'scroll') && n.scrollWidth > n.clientWidth) return true;
+  }
+  return false;
+}
 
 function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   const params = new URLSearchParams(window.location.search);
   const s = params.get('section');
+  if (!s) {
+    const place = loadPlace(window.localStorage);
+    return { section: place.section, subTab: place.studyTab };
+  }
   if (s === 'plans') {
     return { section: 'study', subTab: 'plans' };
   }
@@ -37,10 +69,10 @@ function getInitialLocation(): { section: SectionId; subTab: StudySubTab } {
   if (s === 'time_in' || s === 'whos_in') {
     return { section: 'study', subTab: 'whos_in' };
   }
-  if (s === 'food' || s === 'room' || s === 'ledger' || s === 'settings' || s === 'study') {
+  if (s === 'today' || s === 'food' || s === 'room' || s === 'ledger' || s === 'settings' || s === 'study') {
     return { section: s, subTab: 'whos_in' };
   }
-  return { section: 'study', subTab: 'whos_in' };
+  return { section: 'today', subTab: 'whos_in' };
 }
 
 export const App: React.FC = () => {
@@ -48,7 +80,7 @@ export const App: React.FC = () => {
   const [section, setSection] = useState<SectionId>(initialLoc.section);
   const [studySubTab, setStudySubTab] = useState<StudySubTab>(initialLoc.subTab);
   const [data, setData] = useState<BootstrapData | null>(null);
-  const [staffName, setStaffName] = useState<string>('Front Desk');
+  const [staffName, setStaffName] = useState<string>(() => loadPlace(window.localStorage).staffName);
   const [lastSale, setLastSale] = useState<SaleRecord | null>(null);
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [sheet, setSheet] = useState<SheetStatus | null>(null);
@@ -60,6 +92,56 @@ export const App: React.FC = () => {
   const [deviceStudio, setDeviceStudio] = useState<boolean>(() => {
     return new URLSearchParams(window.location.search).get('preview') === 'devices';
   });
+
+  useEffect(() => {
+    if (section !== 'settings') savePlace(window.localStorage, { section, studyTab: studySubTab, staffName });
+  }, [section, studySubTab, staffName]);
+
+  // Quick actions, Today cards and shortcuts ask for work; switch to its tab, the tab does the rest.
+  useEffect(
+    () =>
+      onIntent(() => {
+        const p = peekIntent();
+        if (!p) return;
+        if (p.kind === 'section') {
+          takeIntent();
+          setSection(p.section);
+        } else if (p.kind === 'help') {
+          takeIntent();
+          setShowTutorial(true);
+        } else {
+          if (p.kind === 'timeIn') setStudySubTab('whos_in');
+          setSection(INTENT_SECTION[p.kind] ?? 'today');
+        }
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const intent = shortcutFor(e.key, isTyping(e.target));
+      if (!intent) return;
+      e.preventDefault();
+      fireIntent(intent);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const swipe = useRef<{ x: number; y: number; blocked: boolean } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, blocked: blocksSwipe(e.target) } : null;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0];
+    const next = swipeTarget(section, t.clientX - start.x, t.clientY - start.y, start.blocked);
+    if (next) setSection(next);
+  };
 
   const loadBootstrap = async () => {
     const res = await api.getBootstrap().catch(() => null);
@@ -161,6 +243,11 @@ export const App: React.FC = () => {
     badge?: number;
   }> = [
     {
+      id: 'today',
+      label: 'Today',
+      icon: <Sun className="h-4 w-4" />,
+    },
+    {
       id: 'study',
       label: 'Study',
       icon: <Users className="h-4 w-4" />,
@@ -217,7 +304,7 @@ export const App: React.FC = () => {
                       !sync.sheetConfigured || sync.pendingCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
                     }`}
                   />
-                  <span className="hidden sm:inline">
+                  <span className="hidden sm:inline lg:hidden 2xl:inline">
                     {!sync.sheetConfigured
                       ? 'Not connected to sheet'
                       : sync.pendingCount > 0
@@ -262,7 +349,7 @@ export const App: React.FC = () => {
 
           {/* Compact Staff Indicator + Quick Guide + Top-Right Settings */}
           <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="staff-name-input" className="hidden md:inline text-sm font-medium text-[#FBF3EC]/80">
+            <label htmlFor="staff-name-input" className="hidden md:inline lg:hidden 2xl:inline text-sm font-medium text-[#FBF3EC]/80">
               Staff:
             </label>
             <input
@@ -361,7 +448,12 @@ export const App: React.FC = () => {
       )}
 
       {/* Main Content Area */}
-      <main className="mx-auto max-w-6xl px-4 pt-6">
+      <main className="mx-auto max-w-6xl px-4 pt-6" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div key={section} className="sc-enter">
+        {section === 'today' && (
+          <TodayView visits={data.activeVisits} staffName={staffName} onGo={(s) => setSection(s)} />
+        )}
+
         {section === 'study' && (
           <StudyView
             subTab={studySubTab}
@@ -427,6 +519,7 @@ export const App: React.FC = () => {
             onOpenTutorial={() => setShowTutorial(true)}
           />
         )}
+        </div>
       </main>
 
       {/* Tablet & Phone Fixed Bottom Navigation Bar */}
@@ -434,7 +527,7 @@ export const App: React.FC = () => {
         className="fixed inset-x-0 bottom-0 z-40 bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(45,22,6,0.2)] lg:hidden"
         aria-label="Mobile Navigation"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-2">
+        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1.5">
           {navItems.map((item) => {
             const active = section === item.id;
             return (
@@ -467,8 +560,12 @@ export const App: React.FC = () => {
         </div>
       </nav>
 
+      <QuickActions onPick={fireIntent} />
+      <UndoToast />
+
       {lastSale && (
         <ReceiptModal
+          celebrate
           sale={lastSale}
           settings={data.settings}
           onClose={() => setLastSale(null)}

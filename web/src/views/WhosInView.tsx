@@ -31,6 +31,7 @@ import {
   formatManila,
 } from '@shared/billing';
 import { api, StudentHit } from '../api';
+import { useIntent } from '../intent';
 import { StudentSearchPicker } from './StudentsView';
 import { PaymentModal } from '../components/PaymentModal';
 import { OtherItemPad } from '../components/OtherItemPad';
@@ -75,6 +76,11 @@ export const WhosInView: React.FC<WhosInViewProps> = ({
   const [allowOutsideHours, setAllowOutsideHours] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [timeInError, setTimeInError] = useState('');
+  useIntent('timeIn', () => {
+    const search = document.getElementById('quick-timein-name');
+    search?.scrollIntoView({ block: 'center' });
+    search?.focus();
+  });
 
   useEffect(() => {
     const timer = setInterval(() => setNowIso(new Date().toISOString()), 15000);

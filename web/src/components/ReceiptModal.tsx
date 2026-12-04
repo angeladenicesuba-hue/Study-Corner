@@ -7,9 +7,11 @@ interface ReceiptModalProps {
   sale: SaleRecord;
   settings: AppSettings;
   onClose: () => void;
+  /** A sale was just paid: a short burst around the check (skipped with reduced motion). */
+  celebrate?: boolean;
 }
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, settings, onClose }) => {
+export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, settings, onClose, celebrate = false }) => {
   const cashTendered = sale.payments.reduce((s, p) => s + (p.tendered ?? p.amount), 0);
   const change = Math.max(0, cashTendered - sale.total);
 
@@ -18,8 +20,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, settings, onCl
       <div className="flex max-h-[92vh] w-full max-w-sm flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div className="flex items-center gap-2 text-emerald-800">
-            <CheckCircle className="h-5 w-5 text-emerald-600" />
-            <span className="text-sm font-bold">Payment Recorded</span>
+            <span className={`relative inline-flex ${celebrate ? 'sc-pop' : ''}`}>
+              <CheckCircle className="h-5 w-5 text-emerald-600" />
+              {celebrate && (
+                <span className="sc-burst" aria-hidden>
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <span key={i} style={{ '--i': i } as React.CSSProperties} />
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className="text-sm font-bold">{celebrate ? 'Paid in full' : 'Payment Recorded'}</span>
           </div>
           <button
             onClick={onClose}

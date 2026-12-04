@@ -28,16 +28,16 @@
 
 ### Phase 3: screens
 
-- [ ] T8: Today tab and five-item nav (AC-11, AC-10). Verify: headless render.
-- [ ] T9: Swipe and keyboard handlers in App, intents into views (AC-12, AC-13, AC-14). Verify: headless swipe and key tests in the QA script.
-- [ ] T10: Quick-actions button (AC-15). Verify: QA script opens each action.
-- [ ] T11: Undo toast wired to deletes and cart clear (AC-16). Verify: QA script deletes then undoes.
-- [ ] T12: Motion and paid-in-full celebration, reduced-motion off switch (AC-17, AC-18). Verify: QA script with `reducedMotion: 'reduce'` finds no running animations.
+- [x] T8: Today tab and five-item nav (AC-11, AC-10). Verify: headless render.
+- [x] T9: Swipe and keyboard handlers in App, intents into views (AC-12, AC-13, AC-14). Verify: headless swipe and key tests in the QA script.
+- [x] T10: Quick-actions button (AC-15). Verify: QA script opens each action.
+- [x] T11: Undo toast wired to deletes and cart clear (AC-16). Verify: QA script deletes then undoes.
+- [x] T12: Motion and paid-in-full celebration, reduced-motion off switch (AC-17, AC-18). Verify: QA script with `reducedMotion: 'reduce'` finds no running animations.
 - CHECKPOINT
 
 ### Phase 4: QA and release
 
-- [ ] T13: QA crawl at 360, 390, 768, 1280 including Today and quick actions (AC-19). Verify: crawl reports 0 issues.
+- [x] T13: QA crawl at 360, 390, 768, 1280 including Today and quick actions (AC-19). Verify: crawl reports 0 issues.
 - [ ] T14: Full tests, typecheck, build, Mac app, push, PR update, fork release.
 - CHECKPOINT
 
@@ -46,3 +46,28 @@
 - Five nav items at 360 px: labels may crowd. Mitigation: shorter labels ("Food"), QA crawl at 360.
 - Swipe fighting with horizontal scrollers (ledger table, week strip). Mitigation: AC-13 exclusion walks up to any `overflow-x: auto` parent.
 - Restoring a receipt whose stock was recounted since. Mitigation: restore only the rows the delete removed (same ids), nothing else.
+
+## AC coverage
+
+| AC | Test |
+|---|---|
+| AC-1 | `src-tauri/src/room.rs` `downpayment_is_a_flat_default_not_tied_to_hours`, `owner_switches_the_default_in_settings` |
+| AC-2 | `room.rs` `percent_default_is_a_share_of_the_room_total`, `owner_switches_the_default_in_settings` |
+| AC-3 | `room.rs` `staff_set_the_downpayment_when_booking`; `scripts/qa/behaviour.mjs` "AC-3 form sends the typed downpayment" |
+| AC-4 | `room.rs` `staff_set_the_downpayment_when_booking`; `shared/roomSteps.test.ts` `downpaymentField` |
+| AC-5 | `room.rs` `out_of_range_downpayments_are_refused_whole`; `roomSteps.test.ts`; `behaviour.mjs` "AC-5 ..." |
+| AC-6 | `room.rs` `staff_set_the_downpayment_when_booking` |
+| AC-7 | `room.rs` `edited_downpayment_is_what_payment_suggests`, `editing_a_paid_booking_keeps_what_was_paid` |
+| AC-8 | `room.rs` `rates_saved_by_older_versions_still_load` |
+| AC-9 | `roomSteps.test.ts` `downpaymentField`; `behaviour.mjs` "AC-9 ..." |
+| AC-10 | `web/src/nav.test.ts` remembered place; `behaviour.mjs` "AC-10 ..." |
+| AC-11 | `nav.test.ts` `todaySummary`; `behaviour.mjs` "AC-11 ..." |
+| AC-12, AC-13 | `nav.test.ts` `swipeTarget`; `behaviour.mjs` "AC-12/13 ..." |
+| AC-14 | `nav.test.ts` `shortcutFor`; `behaviour.mjs` "AC-14 ..." |
+| AC-15 | `behaviour.mjs` "AC-15 ..." |
+| AC-16 | `src-tauri/src/commands.rs` `undo_brings_back_exactly_what_was_deleted`; `behaviour.mjs` "AC-16 ..." |
+| AC-17 | `behaviour.mjs` "AC-17 ..." |
+| AC-18 | `behaviour.mjs` "AC-18 ..." |
+| AC-19 | `scripts/qa/layout.mjs` (0 issues) |
+
+Run: `cd src-tauri && cargo test`, `npm test`, then with the dev server on port 5179, `npm run qa:ui`.
