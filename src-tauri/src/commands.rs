@@ -528,6 +528,32 @@ pub fn op_delete_expense(conn: &Connection, id: &str) -> Result<Value> {
     Ok(json!({ "removed": id }))
 }
 
+/// Undo for the deletes above: brings back the row, and for a receipt the lines, payments and
+/// stock moves that `op_delete_sale` removed with it.
+pub fn op_restore(conn: &Connection, kind: &str, id: &str) -> Result<Value> {
+    let tbl = match kind {
+        "student" => "students",
+        "expense" => "expenses",
+        "sale" => "sales",
+        other => return Err(format!("Cannot undo a deleted {other}").into()),
+    };
+    db::row_as_json(conn, tbl, id)?.ok_or("Nothing to undo")?;
+    let undelete = |tbl: &str, id: &str| db::update(conn, tbl, id, &json!({ "deleted": false })).map(|_| ());
+    db::atomic(conn, || {
+        if kind == "sale" {
+            for (child, col) in [("sale_lines", "sale_id"), ("payments", "sale_id"), ("stock_moves", "ref_id")] {
+                let mut stmt = conn.prepare(&format!("SELECT id FROM {child} WHERE {col} = ?1 AND deleted = 1"))?;
+                let ids: Vec<String> = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                for child_id in ids {
+                    undelete(child, &child_id)?;
+                }
+            }
+        }
+        undelete(tbl, id)?;
+        Ok(json!({ "restored": id }))
+    })
+}
+
 // ---------- ledger & csv ----------
 
 fn paid_sales_in(conn: &Connection, period: &str) -> Result<Vec<Value>> {
@@ -826,6 +852,11 @@ pub fn delete_sale(db: Db, id: String) -> CmdResult {
 }
 
 #[tauri::command]
+pub fn restore_deleted(db: Db, kind: String, id: String) -> CmdResult {
+    with(&db, |c| op_restore(c, &kind, &id))
+}
+
+#[tauri::command]
 pub fn delete_expense(db: Db, id: String) -> CmdResult {
     with(&db, |c| op_delete_expense(c, &id))
 }
@@ -958,6 +989,39 @@ mod tests {
         op_delete_expense(&c, &id(&e)).unwrap();
         let ledger = op_get_ledger(&c, DAY, None).unwrap();
         assert_eq!(ledger["totalExpenses"], 0);
+    }
+
+    #[test]
+    fn undo_brings_back_exactly_what_was_deleted() {
+        let c = conn();
+        let ben = seed_student(&c, "Ben");
+        op_delete_student(&c, &id(&ben)).unwrap();
+        op_restore(&c, "student", &id(&ben)).unwrap();
+        assert_eq!(db::get(&c, "students", &id(&ben)).unwrap().unwrap()["name"], "Ben", "AC-16 student");
+
+        let e = op_add_expense(&c, DAY, expense(300, "cash", "Supplies")).unwrap();
+        op_delete_expense(&c, &id(&e)).unwrap();
+        op_restore(&c, "expense", &id(&e)).unwrap();
+        assert_eq!(op_get_ledger(&c, DAY, None).unwrap()["totalExpenses"], 300, "AC-16 expense");
+
+        let coke = db::list(&c, "products").unwrap().into_iter().find(|p| p["name"] == "Coke (can)").unwrap();
+        let stock = || crate::inventory::op_list_inventory(&c).unwrap()["materials"].as_array().unwrap().iter()
+            .find(|m| m["name"] == "Coke can").unwrap()["stock"].as_i64().unwrap();
+        let before = stock();
+        let mut l = line("food", 80);
+        (l.qty, l.unit_price, l.product_id) = (2, 40, Some(id(&coke)));
+        let sale = op_record_sale(&c, DAY, sale_input(None, vec![l], 0, vec![("cash", 50), ("qrph", 30)])).unwrap();
+        assert_eq!(stock(), before - 2);
+        op_delete_sale(&c, &id(&sale)).unwrap();
+        assert_eq!(stock(), before);
+        op_restore(&c, "sale", &id(&sale)).unwrap();
+        assert_eq!(stock(), before - 2, "AC-16 receipt stock");
+        let ledger = op_get_ledger(&c, DAY, None).unwrap();
+        assert_eq!((ledger["grossSales"].as_i64(), ledger["byPayment"]["qrph"].as_i64()), (Some(80), Some(30)), "AC-16 lines and payments");
+        assert_eq!(ledger["sales"][0]["lines"].as_array().unwrap().len(), 1);
+
+        assert!(op_restore(&c, "visit", &id(&sale)).is_err(), "only what the app can undo");
+        assert!(op_restore(&c, "sale", "nope").is_err());
     }
 
     #[test]

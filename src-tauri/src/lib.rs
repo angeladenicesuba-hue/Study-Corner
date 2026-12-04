@@ -42,6 +42,7 @@ pub fn run() {
       commands::delete_student,
       commands::delete_sale,
       commands::delete_expense,
+      commands::restore_deleted,
       backup::list_backups,
       backup::backup_now,
       backup::restore_backup,

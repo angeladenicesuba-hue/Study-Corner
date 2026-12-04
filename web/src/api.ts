@@ -217,6 +217,7 @@ export const api = {
   deleteStudent: (id: string) => call<{ removed: string }>('delete_student', { id }),
   deleteSale: (id: string) => call<{ removed: string }>('delete_sale', { id }),
   deleteExpense: (id: string) => call<{ removed: string }>('delete_expense', { id }),
+  restoreDeleted: (kind: 'student' | 'expense' | 'sale', id: string) => call<{ restored: string }>('restore_deleted', { kind, id }),
 
   listBackups: () => call<BackupFile[]>('list_backups'),
   backupNow: () => call<BackupFile[]>('backup_now'),

@@ -20,10 +20,10 @@
 
 ### Phase 2: navigation logic
 
-- [ ] T4: `loadPlace`/`savePlace` with a Today default (AC-10). Verify: vitest.
-- [ ] T5: `swipeTarget` (AC-12, AC-13) and `shortcutFor` (AC-14). Verify: vitest.
-- [ ] T6: `todaySummary` (AC-11). Verify: vitest.
-- [ ] T7: `op_restore` for student, expense and receipt (AC-16). Verify: `cargo test commands::`.
+- [x] T4: `loadPlace`/`savePlace` with a Today default (AC-10). Verify: vitest.
+- [x] T5: `swipeTarget` (AC-12, AC-13) and `shortcutFor` (AC-14). Verify: vitest.
+- [x] T6: `todaySummary` (AC-11). Verify: vitest.
+- [x] T7: `op_restore` for student, expense and receipt (AC-16). Verify: `cargo test commands::`.
 - CHECKPOINT
 
 ### Phase 3: screens
