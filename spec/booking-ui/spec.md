@@ -13,6 +13,14 @@ The New and Edit booking sheet becomes a tap-through planner: pick a start time 
 - Saving still goes through `create_room_booking` / `update_room_booking`, which re-check everything.
 - The footer with total, downpayment and the Create button stays visible while the sheet scrolls.
 
+## Revision after the impeccable critique (18/40)
+
+- Root bug: the chip rows' fieldsets took their content width, so the sheet body scrolled sideways and hid the form. Sheets now never scroll sideways, and `scripts/qa/layout.mjs` flags any sideways scroll inside a vertical scroller (intended ones carry `data-scroll-x`).
+- Start: only free times, grouped Morning / Afternoon / Evening in a wrapping grid; booked periods listed by name (the planner now returns them).
+- "How long" became "Until": end times at whole hours plus the last free end, half hours on request, a price shown only where the tier changes.
+- Nothing is picked for staff: a time that is not free clears with a note; edit keeps the slot and shows what it was.
+- Footer: slot, total, downpayment and one button that names what is missing.
+
 ## Acceptance criteria
 
 - AC-1: When the planner is asked for a date, the app shall list every half-hour start from opening to 30 minutes before closing, marking starts inside an active booking as taken.

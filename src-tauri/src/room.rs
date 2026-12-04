@@ -270,11 +270,12 @@ pub fn op_plan(conn: &Connection, date: &str, start: Option<&str>, pax: i64, exc
     let (open, close) = business_hours(conn, day)?;
     let (first, last) = ((open * 60.0).round() as i64, (close * 60.0).round() as i64);
     let stamp = |m: i64| format!("{date}T{:02}:{:02}", m / 60, m % 60);
-    let busy: Vec<(String, String)> = db::list(conn, "room_bookings")?
-        .iter()
+    let mut booked: Vec<Value> = db::list(conn, "room_bookings")?
+        .into_iter()
         .filter(|b| ACTIVE.contains(&s(b, "status").as_str()) && Some(s(b, "id").as_str()) != exclude && s(b, "startAt").starts_with(date))
-        .map(|b| (s(b, "startAt"), s(b, "endAt")))
         .collect();
+    booked.sort_by_key(|b| s(b, "startAt"));
+    let busy: Vec<(String, String)> = booked.iter().map(|b| (s(b, "startAt"), s(b, "endAt"))).collect();
     let free = |from: i64, to: i64| {
         let (from, to) = (stamp(from), stamp(to));
         !busy.iter().any(|(s, e)| *s < to && *e > from)
@@ -299,7 +300,11 @@ pub fn op_plan(conn: &Connection, date: &str, start: Option<&str>, pax: i64, exc
             }
         }
     }
-    Ok(json!({ "date": date, "open": open, "close": close, "starts": starts, "ends": ends }))
+    let busy_out: Vec<Value> = booked
+        .iter()
+        .map(|b| json!({ "start": &s(b, "startAt")[11..], "end": &s(b, "endAt")[11..], "customerName": s(b, "customerName") }))
+        .collect();
+    Ok(json!({ "date": date, "open": open, "close": close, "starts": starts, "ends": ends, "busy": busy_out }))
 }
 
 pub fn op_quote(conn: &Connection, input: &RoomBookingInput) -> Result<Value> {
@@ -753,6 +758,7 @@ mod tests {
         let free = |t: &str| starts.iter().find(|x| x["time"] == t).unwrap()["free"].as_bool().unwrap();
         assert!(free("09:30") && !free("10:00") && !free("11:30") && free("12:00"), "AC-1 taken inside the booking");
         assert!(plan["ends"].as_array().unwrap().is_empty(), "no start chosen yet");
+        assert_eq!(plan["busy"], json!([{ "start": "10:00", "end": "12:00", "customerName": "Ana" }]), "booked periods, named, for the form");
         assert_eq!((plan["open"].as_f64(), plan["close"].as_f64()), (Some(8.0), Some(21.0)));
     }
 

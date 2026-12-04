@@ -55,29 +55,54 @@ export interface RoomPlan {
   close: number;
   starts: Array<{ time: string; free: boolean }>;
   ends: Array<{ end: string; hours: number; total: number; downpayment: number; free: boolean }>;
+  busy: Array<{ start: string; end: string; customerName: string }>;
 }
 
-/** Half-hour starts in a row that make the usual 3-hour booking. */
-const USUAL_RUN = 6;
+/** The chosen start while it is free, else nothing: the form never moves a booking on its own. */
+export function pickStart(starts: RoomPlan['starts'], wanted: string): string {
+  return starts.some((s) => s.time === wanted && s.free) ? wanted : '';
+}
+
+/** The chosen end while it is free, else nothing. */
+export function pickEnd(ends: RoomPlan['ends'], current: string): string {
+  return ends.some((e) => e.end === current && e.free) ? current : '';
+}
+
+/** Free starts in Morning (before 12), Afternoon (before 5 PM) and Evening; empty groups left out. */
+export function startGroups(starts: RoomPlan['starts']): Array<{ label: string; times: string[] }> {
+  const groups = [
+    { label: 'Morning', times: [] as string[] },
+    { label: 'Afternoon', times: [] as string[] },
+    { label: 'Evening', times: [] as string[] },
+  ];
+  for (const s of starts) {
+    if (!s.free) continue;
+    const h = Number(s.time.slice(0, 2));
+    groups[h < 12 ? 0 : h < 17 ? 1 : 2].times.push(s.time);
+  }
+  return groups.filter((g) => g.times.length > 0);
+}
 
 /**
- * The wanted start if it is free; otherwise the first start with 3 free hours after it, else the
- * first free one ('' when the day is full).
+ * End times to offer: whole hours after the start plus the last free end (up to the next booking or
+ * closing), or every free half hour. A price shows only where it changes, since rates come in tiers.
  */
-export function pickStart(starts: RoomPlan['starts'], wanted: string): string {
-  if (starts.some((s) => s.time === wanted && s.free)) return wanted;
-  const roomy = starts.findIndex((_, i) => starts.slice(i, i + USUAL_RUN).length === USUAL_RUN && starts.slice(i, i + USUAL_RUN).every((s) => s.free));
-  return (roomy >= 0 ? starts[roomy] : starts.find((s) => s.free))?.time ?? '';
+export function endChoices(ends: RoomPlan['ends'], halfHours: boolean): Array<{ end: string; hours: number; total: number; showPrice: boolean }> {
+  const free = ends.filter((e) => e.free);
+  const last = free.at(-1);
+  const shown = halfHours ? free : free.filter((e) => Number.isInteger(e.hours) || e === last);
+  return shown.map((e, i) => ({ end: e.end, hours: e.hours, total: e.total, showPrice: i === 0 || e.total !== shown[i - 1].total }));
+}
+
+/** The Book button says what is still missing, then what it will do. */
+export function bookLabel(f: { name: string; start: string; end: string; editing: boolean }): string {
+  if (!f.name.trim()) return 'Enter customer name';
+  if (!f.start) return 'Pick a start time';
+  if (!f.end) return 'Pick an end time';
+  return f.editing ? 'Save changes' : `Book for ${f.name.trim()}`;
 }
 
 /** 0.5 → "30 min", 2 → "2 h". */
 export function lengthLabel(hours: number): string {
   return hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`;
-}
-
-/** The current end if still free, else 3 hours, else the longest free length ('' when none). */
-export function pickEnd(ends: RoomPlan['ends'], current: string): string {
-  const free = ends.filter((e) => e.free);
-  if (free.some((e) => e.end === current)) return current;
-  return (free.find((e) => e.hours === 3) ?? free.filter((e) => e.hours <= 3).at(-1) ?? free[0])?.end ?? '';
 }

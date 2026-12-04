@@ -576,7 +576,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
                 No sales recorded for {data.period}.
               </div>
             ) : (
-              <div className="relative overflow-x-auto">
+              <div data-scroll-x className="relative overflow-x-auto">
                 <table className="w-full text-left text-xs tabular-nums">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-600">
@@ -651,7 +651,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
               No expenses recorded for {data.period}.
             </div>
           ) : (
-            <div className="relative overflow-x-auto">
+            <div data-scroll-x className="relative overflow-x-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">

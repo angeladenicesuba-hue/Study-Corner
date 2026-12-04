@@ -340,7 +340,7 @@ html[data-order-bar='1'] .sc-fab {
     transition-duration: 120ms;
   }
   .sc-pop {
-    animation: sc-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation: sc-pop 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
   .sc-burst {
     display: block;

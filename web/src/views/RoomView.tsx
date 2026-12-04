@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Minus, Plus, Save, X } from 'lucide-react';
 import {
   AppSettings,
@@ -10,7 +10,7 @@ import {
   SaleRecord,
 } from '@shared/types';
 import { formatPeso, manilaToday } from '@shared/billing';
-import { bookingSteps, downpaymentField, lengthLabel, pickEnd, pickStart, RoomPlan } from '@shared/roomSteps';
+import { bookLabel, bookingSteps, downpaymentField, endChoices, lengthLabel, pickEnd, pickStart, RoomPlan, startGroups } from '@shared/roomSteps';
 import { api, RoomHours, RoomSaleResult } from '../api';
 import { useIntent } from '../intent';
 import { PaymentModal } from '../components/PaymentModal';
@@ -27,7 +27,7 @@ const STATUS_LABEL: Record<RoomStatus, string> = {
 };
 
 const STATUS_BLOCK: Record<RoomStatus, string> = {
-  pending: 'border-dashed border-slate-300 bg-slate-100 text-slate-600',
+  pending: 'border-dashed border-amber-400 bg-amber-50 text-amber-950',
   reserved: 'border-blue-300 bg-blue-100 text-blue-950',
   in_use: 'border-emerald-400 bg-emerald-100 text-emerald-950',
   done: 'border-slate-200 bg-slate-200 text-slate-700',
@@ -35,7 +35,7 @@ const STATUS_BLOCK: Record<RoomStatus, string> = {
 };
 
 const STATUS_BADGE: Record<RoomStatus, string> = {
-  pending: 'bg-slate-100 text-slate-700',
+  pending: 'bg-amber-100 text-amber-900',
   reserved: 'bg-blue-100 text-blue-900',
   in_use: 'bg-emerald-100 text-emerald-900',
   done: 'bg-slate-200 text-slate-800',
@@ -95,7 +95,7 @@ const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; c
     <div
       role="dialog"
       aria-label={title}
-      className="sc-sheet flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+      className="sc-sheet flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl md:max-w-xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
         <div className="min-w-0">
@@ -111,7 +111,7 @@ const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; c
           <X className="h-5 w-5" />
         </button>
       </div>
-      <div className={`flex-1 space-y-4 overflow-y-auto px-5 pt-4 tabular-nums ${footer ? 'pb-4' : 'pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4'}`}>{children}</div>
+      <div className={`min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-5 pt-4 tabular-nums ${footer ? 'pb-4' : 'pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4'}`}>{children}</div>
       {footer && (
         <div className="border-t border-slate-200 bg-white px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(45,22,6,0.06)] sm:pb-3">
           {footer}
@@ -147,28 +147,37 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
   const [start, setStart] = useState(editing ? timeOf(editing.startAt) : initial.start ?? '');
   const [end, setEnd] = useState(editing ? timeOf(editing.endAt) : '');
   const [pax, setPax] = useState(editing?.pax ?? 4);
+  const [halfHours, setHalfHours] = useState(false);
   const [plan, setPlan] = useState<RoomPlan | null>(null);
   const [planError, setPlanError] = useState('');
+  const [startNote, setStartNote] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [typedDown, setTypedDown] = useState<string | null>(editing ? String(editing.downpayment) : null);
+  const revealEnd = useRef(false);
+  const endSection = useRef<HTMLElement>(null);
 
-  // One Rust call per change: free starts for the day, and every length with its price for this start.
+  // One Rust call per change: the day's free starts and bookings, and every end for this start with its price.
   useEffect(() => {
     let live = true;
     api.planRoom(date, start || undefined, pax, editing?.id).then(
       (p) => {
         if (!live) return;
         setPlanError('');
-        const s = pickStart(p.starts, start);
-        if (s !== start) return setStart(s);
+        if (start && !pickStart(p.starts, start)) {
+          // Never move a booking on its own: say why the time cleared and let staff choose.
+          setStartNote(`${clock(start)} is not free on this day. Pick another start.`);
+          return setStart('');
+        }
         setPlan(p);
         setEnd((e) => pickEnd(p.ends, e));
       },
       (e) => {
         if (!live) return;
-        // A start outside another day's hours: ask again without it and take the first free one.
-        if (start) return setStart('');
+        if (start) {
+          setStartNote(`${clock(start)} is outside this day's hours. Pick another start.`);
+          return setStart('');
+        }
         setPlan(null);
         setPlanError(e.message);
       },
@@ -178,12 +187,27 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
     };
   }, [date, start, pax, editing?.id]);
 
-  const chosen = plan?.ends.find((e) => e.end === end && e.free);
+  const ends = start ? plan?.ends ?? [] : [];
+  const chosen = ends.find((e) => e.end === end && e.free);
+  const choices = endChoices(ends, halfHours);
+  useEffect(() => {
+    // An edited booking that ends on a half hour shows half hours so its end stays visible.
+    if (end && ends.some((e) => e.end === end && e.free) && !choices.some((c) => c.end === end)) setHalfHours(true);
+  }, [end, ends, choices]);
+  useEffect(() => {
+    // After a start is tapped and its end times arrive, bring "Until" up, scrolling only the sheet.
+    const section = endSection.current;
+    const body = section?.closest('.overflow-y-auto');
+    if (!revealEnd.current || !section || !body || !ends.length) return;
+    revealEnd.current = false;
+    const gap = section.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    if (gap > body.clientHeight * 0.5) body.scrollBy({ top: gap - 16, behavior: 'smooth' });
+  }, [ends]);
   const down = downpaymentField(typedDown, chosen?.downpayment, chosen?.total);
   // A reserved booking's downpayment was already taken; editing moves the slot, not the money.
   const paidAlready = editing?.status === 'reserved';
-  const freeEnds = plan?.ends.filter((e) => e.free) ?? [];
-  const nextTaken = plan?.ends.find((e) => !e.free);
+  const nextTaken = ends.find((e) => !e.free);
+  const groups = plan ? startGroups(plan.starts) : [];
 
   const input: RoomBookingInput = {
     id: editing?.id,
@@ -198,6 +222,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (!canSave) return;
     setError('');
     setSaving(true);
     try {
@@ -210,35 +235,187 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
   };
 
   const canSave = !saving && Boolean(chosen) && Boolean(name.trim()) && (paidAlready || down.amount !== null);
-  const chip = (selected: boolean, free: boolean) =>
-    `shrink-0 snap-start rounded-xl border px-3 py-2 text-sm font-bold tabular-nums transition ${
+  const label = saving ? 'Saving...' : bookLabel({ name, start, end: chosen ? end : '', editing: Boolean(editing) });
+  const chip = (selected: boolean) =>
+    `whitespace-nowrap rounded-xl border px-2 py-2.5 text-sm font-bold tabular-nums transition ${
       selected
-        ? 'border-slate-900 bg-slate-900 text-white shadow-[0_2px_6px_rgba(45,22,6,0.25)]'
-        : free
-          ? 'border-slate-300 bg-white text-slate-800 hover:border-blue-600 hover:text-blue-800'
-          : 'cursor-not-allowed border-dashed border-slate-200 bg-slate-50 text-slate-400 line-through'
+        ? 'border-blue-600 bg-blue-600 text-white shadow-[0_2px_6px_rgba(139,58,0,0.3)]'
+        : 'border-slate-300 bg-white text-slate-800 hover:border-blue-600 hover:bg-blue-50'
     }`;
   const sectionTitle = 'text-sm font-bold text-slate-900';
 
   const footer = (
     <div className="space-y-3">
-      {chosen ? (
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs text-slate-600">
-              {clock(start)} to {clock(end)} · {lengthLabel(chosen.hours)} · {pax} {pax === 1 ? 'person' : 'persons'}
-            </p>
-            <p className="text-2xl font-extrabold text-blue-700">{formatPeso(chosen.total)}</p>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-slate-600">
+            {chosen
+              ? `${clock(start)} to ${clock(end)} · ${lengthLabel(chosen.hours)} · ${pax} ${pax === 1 ? 'person' : 'persons'}`
+              : planError || (start ? `From ${clock(start)}. Pick when it ends.` : 'Pick a start time.')}
+          </p>
+          {chosen && <p className="text-2xl font-extrabold text-blue-700">{formatPeso(chosen.total)}</p>}
+        </div>
+        {chosen && !paidAlready && down.amount !== null && (
+          <p className="shrink-0 text-right text-xs text-slate-600">
+            Downpayment
+            <span className="block text-base font-bold text-slate-900">{formatPeso(down.amount)}</span>
+          </p>
+        )}
+      </div>
+      <ErrorLine text={error} />
+      <div className="flex gap-2">
+        <button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button>
+        <button type="button" onClick={() => submit()} disabled={!canSave} className={`${primaryBtn} flex-1 py-3 text-sm`}>
+          {label}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Sheet
+      title={editing ? `Edit ${editing.customerName}` : 'New booking'}
+      subtitle={`Meeting Room · ${dayLabel(date)}`}
+      onClose={onClose}
+      footer={footer}
+    >
+      <form onSubmit={submit} className="space-y-6">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="room-name" className={labelCls}>Customer name</label>
+            <input id="room-name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" className={field} />
           </div>
-          {paidAlready ? (
-            <div className="text-right">
-              <p className="text-xs text-slate-600">Downpayment paid</p>
-              <p className="text-lg font-bold text-slate-900">{formatPeso(editing.paid)}</p>
+          <div>
+            <label htmlFor="room-contact" className={labelCls}>Mobile (optional)</label>
+            <input id="room-contact" value={contact} onChange={(e) => setContact(e.target.value)} inputMode="tel" className={field} />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[10rem] flex-1">
+            <label htmlFor="room-date" className={labelCls}>Day</label>
+            <input id="room-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} />
+          </div>
+          <div>
+            <span id="room-pax-label" className={labelCls}>Persons (up to {rates.maxPax})</span>
+            <div role="group" aria-labelledby="room-pax-label" className="mt-1 inline-flex items-center rounded-xl border border-slate-300 bg-white">
+              <button type="button" aria-label="Fewer persons" disabled={pax <= 1} onClick={() => setPax(pax - 1)} className="rounded-l-xl p-3 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                <Minus className="h-4 w-4" />
+              </button>
+              <span aria-live="polite" className="w-10 text-center text-base font-bold text-slate-900">{pax}</span>
+              <button type="button" aria-label="More persons" disabled={pax >= rates.maxPax} onClick={() => setPax(pax + 1)} className="rounded-r-xl p-3 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <section aria-labelledby="room-start-title" className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h3 id="room-start-title" className={sectionTitle}>Start</h3>
+            {editing && (
+              <p className="text-xs text-slate-600">
+                Was {clock(timeOf(editing.startAt))} to {clock(timeOf(editing.endAt))} · {formatPeso(editing.total)}
+              </p>
+            )}
+          </div>
+          {plan && plan.busy.length > 0 && (
+            <ul className="space-y-1 text-xs text-slate-600">
+              {plan.busy.map((b) => (
+                <li key={b.start} className="break-words">
+                  <span className="font-semibold text-slate-700">Booked {clock(b.start)} to {clock(b.end)}</span> · {b.customerName}
+                </li>
+              ))}
+            </ul>
+          )}
+          {startNote && <p role="status" className="text-xs font-semibold text-amber-800">{startNote}</p>}
+          {!plan && !planError && <p className="text-sm text-slate-600">Checking the room...</p>}
+          {plan && groups.length === 0 && <p className="text-sm font-semibold text-red-800">The room is fully booked this day. Pick another day.</p>}
+          {groups.map((g) => (
+            <div key={g.label}>
+              <p className="mb-1.5 text-xs font-semibold text-slate-600">{g.label}</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {g.times.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={t === start}
+                    onClick={() => {
+                      setStartNote('');
+                      setStart(t);
+                      revealEnd.current = true;
+                    }}
+                    className={chip(t === start)}
+                  >
+                    {clock(t)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {start && (
+          <section ref={endSection} aria-labelledby="room-end-title" className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h3 id="room-end-title" className={sectionTitle}>Until</h3>
+              <button type="button" className="text-xs font-semibold text-blue-800 underline" onClick={() => setHalfHours(!halfHours)}>
+                {halfHours ? 'Whole hours only' : 'Show half hours'}
+              </button>
+            </div>
+            {choices.length === 0 ? (
+              <p className="text-sm text-slate-600">No free time after {clock(start)}. Pick an earlier start.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
+                {choices.map((c) => {
+                  const selected = c.end === end;
+                  return (
+                    <button
+                      key={c.end}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={`Until ${clock(c.end)}, ${lengthLabel(c.hours)}, ${formatPeso(c.total)}`}
+                      onClick={() => setEnd(c.end)}
+                      className={`${chip(selected)} flex flex-col items-center gap-0.5`}
+                    >
+                      <span>{clock(c.end)}</span>
+                      <span className={`text-xs font-semibold ${selected ? 'text-white/85' : 'text-slate-600'}`}>
+                        {lengthLabel(c.hours)}
+                        {c.showPrice ? ` · ${formatPeso(c.total)}` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {nextTaken && choices.length > 0 && (
+              <p className="text-xs text-slate-600">The room is booked again from {clock(ends.filter((e) => e.free).at(-1)!.end)}.</p>
+            )}
+          </section>
+        )}
+
+        {chosen && (
+          paidAlready ? (
+            <div className="flex justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
+              <span>Downpayment paid</span>
+              <span className="font-bold text-slate-900">{formatPeso(editing.paid)}</span>
             </div>
           ) : (
-            <div className="w-32 shrink-0">
-              <label htmlFor="room-down" className="block text-right text-xs font-semibold text-slate-700">Downpayment</label>
-              <div className="relative mt-1">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
+              <div className="min-w-0">
+                <label htmlFor="room-down" className="text-sm font-bold text-slate-900">Downpayment to reserve</label>
+                <p id="room-down-note" className="text-xs text-slate-600">
+                  {down.error && <span className="mr-1.5 font-semibold text-red-800">{down.error}.</span>}
+                  {typedDown === null ? (
+                    'Suggested from Room rates. Type any amount.'
+                  ) : (
+                    <button type="button" className="font-semibold text-blue-800 underline" onClick={() => setTypedDown(null)}>
+                      Use suggested {formatPeso(chosen.downpayment)}
+                    </button>
+                  )}
+                </p>
+              </div>
+              <div className="relative w-32 shrink-0">
                 <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base font-bold text-slate-500">₱</span>
                 <input
                   id="room-down"
@@ -254,123 +431,8 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
                 />
               </div>
             </div>
-          )}
-        </div>
-      ) : (
-        <p className="text-sm text-slate-600">{planError || 'Pick a start time and how long.'}</p>
-      )}
-      {chosen && !paidAlready && (
-        <p id="room-down-note" className="text-xs text-slate-600">
-          {down.error && <span className="mr-1.5 font-semibold text-red-800">{down.error}.</span>}
-          {typedDown === null ? (
-            'Suggested downpayment. Type any amount.'
-          ) : (
-            <button type="button" className="font-semibold text-blue-800 underline" onClick={() => setTypedDown(null)}>
-              Use suggested {formatPeso(chosen.downpayment)}
-            </button>
-          )}
-        </p>
-      )}
-      <ErrorLine text={error} />
-      <div className="flex gap-2">
-        <button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button>
-        <button type="button" onClick={() => submit()} disabled={!canSave} className={`${primaryBtn} flex-1 py-3 text-sm`}>
-          {saving ? 'Saving...' : editing ? 'Save changes' : name.trim() ? `Book for ${name.trim()}` : 'Create booking'}
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <Sheet title={editing ? 'Edit booking' : 'New booking'} subtitle={`Meeting Room · ${dayLabel(date)}`} onClose={onClose} footer={footer}>
-      <form onSubmit={submit} className="space-y-5">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="room-name" className={labelCls}>Customer name</label>
-            <input id="room-name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" className={field} />
-          </div>
-          <div>
-            <label htmlFor="room-contact" className={labelCls}>Mobile (optional)</label>
-            <input id="room-contact" value={contact} onChange={(e) => setContact(e.target.value)} inputMode="tel" className={field} />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-[1fr_auto] items-end gap-3">
-          <div>
-            <label htmlFor="room-date" className={labelCls}>Day</label>
-            <input id="room-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} />
-          </div>
-          <div>
-            <span className={labelCls}>Persons (max {rates.maxPax})</span>
-            <div className="mt-1 inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white p-0.5">
-              <button type="button" aria-label="Fewer persons" disabled={pax <= 1} onClick={() => setPax(pax - 1)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
-                <Minus className="h-4 w-4" />
-              </button>
-              <span aria-live="polite" className="w-8 text-center text-base font-bold text-slate-900">{pax}</span>
-              <button type="button" aria-label="More persons" disabled={pax >= rates.maxPax} onClick={() => setPax(pax + 1)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <fieldset>
-          <legend className={sectionTitle}>Start</legend>
-          <div role="radiogroup" aria-label="Start time" className="-mx-5 mt-2 flex snap-x gap-2 overflow-x-auto px-5 pb-1">
-            {(plan?.starts ?? []).map((s) => (
-              <button
-                key={s.time}
-                type="button"
-                role="radio"
-                aria-checked={s.time === start}
-                aria-label={`${clock(s.time)}${s.free ? '' : ', booked'}`}
-                disabled={!s.free}
-                onClick={() => setStart(s.time)}
-                ref={(el) => {
-                  if (el && s.time === start) el.scrollIntoView({ block: 'nearest', inline: 'center' });
-                }}
-                className={chip(s.time === start, s.free)}
-              >
-                {clock(s.time)}
-              </button>
-            ))}
-          </div>
-          {plan && !plan.starts.some((s) => s.free) && <p className="mt-2 text-sm font-semibold text-red-800">The room is fully booked this day. Pick another day.</p>}
-        </fieldset>
-
-        <fieldset>
-          <legend className={sectionTitle}>How long</legend>
-          <div role="radiogroup" aria-label="Length" className="-mx-5 mt-2 flex snap-x gap-2 overflow-x-auto px-5 pb-1">
-            {freeEnds.map((e) => {
-              const selected = e.end === end;
-              return (
-                <button
-                  key={e.end}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  aria-label={`${lengthLabel(e.hours)}, until ${clock(e.end)}, ${formatPeso(e.total)}`}
-                  onClick={() => setEnd(e.end)}
-                  ref={(el) => {
-                    if (el && selected) el.scrollIntoView({ block: 'nearest', inline: 'center' });
-                  }}
-                  className={`flex min-w-[6.5rem] shrink-0 snap-start flex-col items-start rounded-xl border px-3 py-2 text-left transition ${
-                    selected
-                      ? 'border-slate-900 bg-slate-900 text-white shadow-[0_2px_6px_rgba(45,22,6,0.25)]'
-                      : 'border-slate-300 bg-white text-slate-800 hover:border-blue-600'
-                  }`}
-                >
-                  <span className="text-base font-extrabold">{lengthLabel(e.hours)}</span>
-                  <span className={`text-xs ${selected ? 'text-white/80' : 'text-slate-600'}`}>to {clock(e.end)}</span>
-                  <span className={`text-sm font-bold ${selected ? 'text-white' : 'text-blue-700'}`}>{formatPeso(e.total)}</span>
-                </button>
-              );
-            })}
-          </div>
-          {nextTaken && freeEnds.length > 0 && (
-            <p className="mt-2 text-xs text-slate-600">Another booking starts at {clock(freeEnds[freeEnds.length - 1].end)}.</p>
-          )}
-        </fieldset>
+          )
+        )}
 
         <div>
           <label htmlFor="room-notes" className={labelCls}>Notes (optional)</label>
@@ -773,7 +835,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedId(b.id)}
-                    className={`pointer-events-auto absolute inset-x-0 min-h-0 overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
+                    className={`pointer-events-auto absolute inset-x-0 flex min-h-0 flex-col justify-start overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
                     style={{ top: top + 1, height: height - 2 }}
                   >
                     <span className={`block break-words font-bold ${height >= 80 ? 'line-clamp-2' : 'truncate'}`}>

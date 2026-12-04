@@ -22,7 +22,7 @@ async function open(opts = {}) {
         if (cmd === 'import_status') return { done: true };
         if (cmd === 'plan_room') {
           // Test stand-in for the Rust planner: 8:00-21:00, the fixture's 9:00-15:00 booking is taken.
-          const busy = [['09:00', '15:00']];
+          const busy = args.excludeId ? [] : [['09:00', '15:00']];
           const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
           const free = (a, b) => !busy.some(([s, e]) => s < hhmm(b) && e > hhmm(a));
           const starts = [];
@@ -37,7 +37,7 @@ async function open(opts = {}) {
               ends.push({ end: hhmm(m), hours: h, total: h <= 5 ? 1000 : h <= 10 ? 1500 : 2000, downpayment: 500, free: run });
             }
           }
-          return { date: args.date, open: 8, close: 21, starts, ends };
+          return { date: args.date, open: 8, close: 21, starts, ends, busy: busy.map(([start, end]) => ({ start, end, customerName: 'Thesis Group 4 of BS Computer Engineering' })) };
         }
         if (cmd === 'list_backups') return [];
         if (cmd === 'quote_room_booking') return { hours: 3, tierMinHours: 3, tierMaxHours: 5, base: 1000, includedPax: 6, extraPax: 0, extraPaxCharge: 0, total: 1000, downpayment: 500 };
@@ -150,10 +150,21 @@ await run(async () => {
   await fab.click(); await page.getByRole('menuitem', { name: /New booking/ }).click(); await page.waitForTimeout(500);
   check('AC-15 new booking opens the form', await page.getByRole('dialog', { name: 'New booking' }).isVisible());
 
+  const dialog = page.getByRole('dialog', { name: 'New booking' });
+  const book = dialog.getByRole('button', { name: /^(Book for|Enter customer|Pick a)/ });
+  check('Booking: opens with nothing chosen, the button says what is missing', (await book.innerText()) === 'Enter customer name' && await book.isDisabled());
+  const bodyScroll = await page.evaluate(() => { const b = document.querySelector('[role="dialog"] .overflow-y-auto'); return [b.scrollWidth, b.clientWidth]; });
+  check('Booking AC-8 sheet never scrolls sideways', bodyScroll[0] <= bodyScroll[1], JSON.stringify(bodyScroll));
+  check('Booking AC-7 booked times are not offered', (await dialog.getByRole('button', { name: '9:00 AM', exact: true }).count()) === 0 && (await dialog.getByText('Booked 9:00 AM to 3:00 PM').count()) === 1);
+  await page.locator('#room-name').fill('Group 7');
+  check('Booking: then asks for a start', (await book.innerText()) === 'Pick a start time');
+  await dialog.getByRole('button', { name: '3:00 PM', exact: true }).click();
+  await page.waitForTimeout(300);
+  check('Booking: then asks for an end', (await book.innerText()) === 'Pick an end time');
+  await dialog.getByRole('button', { name: /^Until 5:00 PM/ }).click();
+  check('Booking AC-6 footer shows the chosen slot', (await dialog.innerText()).includes('3:00 PM to 5:00 PM · 2 h'));
   const down = page.locator('#room-down');
   check('AC-9 field shows the suggestion', (await down.inputValue()) === '500');
-  await page.locator('#room-name').fill('Group 7');
-  const book = page.getByRole('button', { name: /^Book for Group 7/ });
   await down.fill('0');
   check('AC-5 zero refused in the form', (await page.getByText('Enter ₱1 to ₱1,000.').count()) === 1 && await book.isDisabled());
   await down.fill('1001');
@@ -163,11 +174,6 @@ await run(async () => {
   await down.fill('300');
   const box = await book.boundingBox();
   check('Booking AC-8 Book button visible without scrolling', box && box.y + box.height <= 844, JSON.stringify(box));
-  check('Booking AC-7 taken start not selectable', await page.getByRole('radio', { name: '9:00 AM, booked' }).isDisabled());
-  await page.getByRole('radio', { name: '3:00 PM' }).click();
-  await page.waitForTimeout(300);
-  await page.getByRole('radio', { name: /^2 h, until 5:00 PM/ }).click();
-  check('Booking AC-6 footer shows the chosen length', (await page.getByRole('dialog').innerText()).includes('3:00 PM to 5:00 PM · 2 h'));
   await book.click();
   await page.waitForTimeout(300);
   const created = await calls(page, 'create_room_booking');

@@ -841,7 +841,7 @@ const Connected: React.FC<{
         {loadingPreview && <p className="text-sm text-slate-600">Loading...</p>}
         {preview && preview.rows.length === 0 && <p className="text-sm text-slate-600">This tab has no rows yet.</p>}
         {preview && preview.rows.length > 0 && (
-          <div className="relative overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} aria-label={`${preview.resolvedTab || tab} rows`}>
+          <div data-scroll-x className="relative overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} aria-label={`${preview.resolvedTab || tab} rows`}>
             <table className="w-full min-w-max text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-700">
                 <tr>{preview.headers.map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-bold">{h}</th>)}</tr>
