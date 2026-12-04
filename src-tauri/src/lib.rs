@@ -64,6 +64,7 @@ pub fn run() {
       commands::import_status,
       commands::import_local_storage,
       room::list_room_bookings,
+      room::plan_room,
       room::quote_room_booking,
       room::create_room_booking,
       room::update_room_booking,

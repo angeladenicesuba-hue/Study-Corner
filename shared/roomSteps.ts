@@ -47,3 +47,37 @@ export function downpaymentField(
   const ok = value.trim() !== '' && Number.isInteger(n) && n >= 1 && (total === undefined || n <= total);
   return ok ? { value, amount: n, error: '' } : { value, amount: null, error: `Enter ₱1 to ${formatPeso(total ?? 0)}` };
 }
+
+/** One day from the Rust room planner (`plan_room`). */
+export interface RoomPlan {
+  date: string;
+  open: number;
+  close: number;
+  starts: Array<{ time: string; free: boolean }>;
+  ends: Array<{ end: string; hours: number; total: number; downpayment: number; free: boolean }>;
+}
+
+/** Half-hour starts in a row that make the usual 3-hour booking. */
+const USUAL_RUN = 6;
+
+/**
+ * The wanted start if it is free; otherwise the first start with 3 free hours after it, else the
+ * first free one ('' when the day is full).
+ */
+export function pickStart(starts: RoomPlan['starts'], wanted: string): string {
+  if (starts.some((s) => s.time === wanted && s.free)) return wanted;
+  const roomy = starts.findIndex((_, i) => starts.slice(i, i + USUAL_RUN).length === USUAL_RUN && starts.slice(i, i + USUAL_RUN).every((s) => s.free));
+  return (roomy >= 0 ? starts[roomy] : starts.find((s) => s.free))?.time ?? '';
+}
+
+/** 0.5 → "30 min", 2 → "2 h". */
+export function lengthLabel(hours: number): string {
+  return hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`;
+}
+
+/** The current end if still free, else 3 hours, else the longest free length ('' when none). */
+export function pickEnd(ends: RoomPlan['ends'], current: string): string {
+  const free = ends.filter((e) => e.free);
+  if (free.some((e) => e.end === current)) return current;
+  return (free.find((e) => e.hours === 3) ?? free.filter((e) => e.hours <= 3).at(-1) ?? free[0])?.end ?? '';
+}

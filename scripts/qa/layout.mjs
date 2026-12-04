@@ -37,6 +37,25 @@ for (const [w, h, tag] of sizes) {
       invoke: async (cmd, args) => {
         if (cmd === 'get_ledger') return args?.period && args.period.length === 7 ? d.get_ledger_month : d.get_ledger;
         if (cmd === 'import_status') return { done: true };
+        if (cmd === 'plan_room') {
+          // Test stand-in for the Rust planner: 8:00-21:00, the fixture's 9:00-15:00 booking is taken.
+          const busy = [['09:00', '15:00']];
+          const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+          const free = (a, b) => !busy.some(([s, e]) => s < hhmm(b) && e > hhmm(a));
+          const starts = [];
+          for (let m = 480; m < 1260; m += 30) starts.push({ time: hhmm(m), free: free(m, m + 30) });
+          const ends = [];
+          if (args.start) {
+            const from = Number(args.start.slice(0, 2)) * 60 + Number(args.start.slice(3));
+            let run = true;
+            for (let m = from + 30; m <= 1260; m += 30) {
+              run = run && free(from, m);
+              const h = (m - from) / 60;
+              ends.push({ end: hhmm(m), hours: h, total: h <= 5 ? 1000 : h <= 10 ? 1500 : 2000, downpayment: 500, free: run });
+            }
+          }
+          return { date: args.date, open: 8, close: 21, starts, ends };
+        }
         if (cmd === 'quote_room_booking') return { hours: 3, tierMinHours: 3, tierMaxHours: 5, base: 1000, includedPax: 6, extraPax: 0, extraPaxCharge: 0, total: 1000, downpayment: 500 };
         if (cmd === 'list_backups') return [{ name: 'study-corner-2026-12-05-0800.json', path: '/x/study-corner-2026-12-05-0800.json', size: 182345, modifiedAt: '2026-12-05T00:00:00.000Z' }];
         if (cmd === 'quote_room_booking') return d.list_room_bookings.bookings[0] && { hours: 3, tierMinHours: 3, tierMaxHours: 5, base: 1000, includedPax: 6, extraPax: 0, extraPaxCharge: 0, total: 1000, downpayment: 500 };

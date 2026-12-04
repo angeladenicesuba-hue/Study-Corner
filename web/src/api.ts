@@ -16,6 +16,7 @@ import {
   ShiftRecord,
   Visit,
 } from '@shared/types';
+import type { RoomPlan } from '@shared/roomSteps';
 
 export interface BootstrapData {
   settings: AppSettings;
@@ -290,6 +291,8 @@ export const api = {
   listRoomBookings: (from: string, to: string) =>
     call<{ bookings: RoomBooking[]; hours: RoomHours }>('list_room_bookings', { from, to }),
   quoteRoomBooking: (input: RoomBookingInput) => call<RoomQuote>('quote_room_booking', { input }),
+  planRoom: (date: string, start: string | undefined, pax: number, excludeId?: string) =>
+    call<RoomPlan>('plan_room', { date, start, pax, excludeId }),
   createRoomBooking: (input: RoomBookingInput) => call<RoomBooking>('create_room_booking', { input }),
   updateRoomBooking: (id: string, input: RoomBookingInput) =>
     call<RoomBooking>('update_room_booking', { id, input }),

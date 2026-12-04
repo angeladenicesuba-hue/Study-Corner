@@ -20,6 +20,25 @@ async function open(opts = {}) {
         window.__calls.push([cmd, args]);
         if (cmd === 'get_ledger') return args?.period && args.period.length === 7 ? d.get_ledger_month : d.get_ledger;
         if (cmd === 'import_status') return { done: true };
+        if (cmd === 'plan_room') {
+          // Test stand-in for the Rust planner: 8:00-21:00, the fixture's 9:00-15:00 booking is taken.
+          const busy = [['09:00', '15:00']];
+          const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+          const free = (a, b) => !busy.some(([s, e]) => s < hhmm(b) && e > hhmm(a));
+          const starts = [];
+          for (let m = 480; m < 1260; m += 30) starts.push({ time: hhmm(m), free: free(m, m + 30) });
+          const ends = [];
+          if (args.start) {
+            const from = Number(args.start.slice(0, 2)) * 60 + Number(args.start.slice(3));
+            let run = true;
+            for (let m = from + 30; m <= 1260; m += 30) {
+              run = run && free(from, m);
+              const h = (m - from) / 60;
+              ends.push({ end: hhmm(m), hours: h, total: h <= 5 ? 1000 : h <= 10 ? 1500 : 2000, downpayment: 500, free: run });
+            }
+          }
+          return { date: args.date, open: 8, close: 21, starts, ends };
+        }
         if (cmd === 'list_backups') return [];
         if (cmd === 'quote_room_booking') return { hours: 3, tierMinHours: 3, tierMaxHours: 5, base: 1000, includedPax: 6, extraPax: 0, extraPaxCharge: 0, total: 1000, downpayment: 500 };
         if (cmd === 'create_room_booking') return { ...d.list_room_bookings.bookings[0], downpayment: args.input.downpayment };
@@ -134,17 +153,27 @@ await run(async () => {
   const down = page.locator('#room-down');
   check('AC-9 field shows the suggestion', (await down.inputValue()) === '500');
   await page.locator('#room-name').fill('Group 7');
+  const book = page.getByRole('button', { name: /^Book for Group 7/ });
   await down.fill('0');
-  check('AC-5 zero refused in the form', (await page.getByText('Enter ₱1 to ₱1,000.').count()) === 1 && await page.getByRole('button', { name: 'Create booking' }).isDisabled());
+  check('AC-5 zero refused in the form', (await page.getByText('Enter ₱1 to ₱1,000.').count()) === 1 && await book.isDisabled());
   await down.fill('1001');
-  check('AC-5 above total refused in the form', await page.getByRole('button', { name: 'Create booking' }).isDisabled());
+  check('AC-5 above total refused in the form', await book.isDisabled());
   await page.getByRole('button', { name: /Use suggested/ }).click();
   check('AC-9 back to the suggestion', (await down.inputValue()) === '500');
   await down.fill('300');
-  await page.getByRole('button', { name: 'Create booking' }).click();
+  const box = await book.boundingBox();
+  check('Booking AC-8 Book button visible without scrolling', box && box.y + box.height <= 844, JSON.stringify(box));
+  check('Booking AC-7 taken start not selectable', await page.getByRole('radio', { name: '9:00 AM, booked' }).isDisabled());
+  await page.getByRole('radio', { name: '3:00 PM' }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole('radio', { name: /^2 h, until 5:00 PM/ }).click();
+  check('Booking AC-6 footer shows the chosen length', (await page.getByRole('dialog').innerText()).includes('3:00 PM to 5:00 PM · 2 h'));
+  await book.click();
   await page.waitForTimeout(300);
   const created = await calls(page, 'create_room_booking');
   check('AC-3 form sends the typed downpayment', created.at(-1)?.[1]?.input?.downpayment === 300, JSON.stringify(created.at(-1)?.[1]?.input?.downpayment));
+  const sent = created.at(-1)?.[1]?.input ?? {};
+  check('Booking AC-6 books exactly the tapped slot', sent.startAt?.endsWith('T15:00') && sent.endAt?.endsWith('T17:00'), `${sent.startAt} ${sent.endAt}`);
   await ctx.close();
 });
 

@@ -1,7 +1,7 @@
 use crate::billing::{self, SaleLine};
 use crate::commands::{i, nonempty, op_add_expense, op_record_sale, s, with, CmdResult, Db, ExpenseInput, PaymentInput, RecordSaleInput};
 use crate::db::{self, Result};
-use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -258,6 +258,50 @@ fn booking_in(conn: &Connection, id: &str, statuses: &[&str], action: &str) -> R
     Ok(b)
 }
 
+/// Everything the booking form needs for one day in one call: each half-hour start and whether
+/// it is free, and for a chosen `start` ("HH:MM") each end time with its price. Ends stop being
+/// free at the first one that overlaps an active booking. `exclude` is the booking being edited.
+pub fn op_plan(conn: &Connection, date: &str, start: Option<&str>, pax: i64, exclude: Option<&str>) -> Result<Value> {
+    let rates = rates(conn)?;
+    if pax < 1 || pax > rates.max_pax {
+        return Err(format!("Pax must be between 1 and {}", rates.max_pax).into());
+    }
+    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| format!("Invalid date '{date}'"))?;
+    let (open, close) = business_hours(conn, day)?;
+    let (first, last) = ((open * 60.0).round() as i64, (close * 60.0).round() as i64);
+    let stamp = |m: i64| format!("{date}T{:02}:{:02}", m / 60, m % 60);
+    let busy: Vec<(String, String)> = db::list(conn, "room_bookings")?
+        .iter()
+        .filter(|b| ACTIVE.contains(&s(b, "status").as_str()) && Some(s(b, "id").as_str()) != exclude && s(b, "startAt").starts_with(date))
+        .map(|b| (s(b, "startAt"), s(b, "endAt")))
+        .collect();
+    let free = |from: i64, to: i64| {
+        let (from, to) = (stamp(from), stamp(to));
+        !busy.iter().any(|(s, e)| *s < to && *e > from)
+    };
+    let starts: Vec<Value> = (first..last - 29)
+        .step_by(30)
+        .map(|m| json!({ "time": &stamp(m)[11..], "free": free(m, m + 30) }))
+        .collect();
+    let mut ends = vec![];
+    if let Some(start) = start {
+        let t = NaiveTime::parse_from_str(start, "%H:%M").map_err(|_| format!("Invalid time '{start}'"))?;
+        let from = (t.hour() * 60 + t.minute()) as i64;
+        if from < first || from + 30 > last || from % 30 != 0 {
+            return Err(format!("Pick a start between {} and {}", &stamp(first)[11..], &stamp(last - 30)[11..]).into());
+        }
+        let mut open_run = true;
+        for to in (from + 30..=last).step_by(30) {
+            open_run = open_run && free(from, to);
+            let hours = (to - from) as f64 / 60.0;
+            if let Ok(q) = price(&rates, hours, pax) {
+                ends.push(json!({ "end": &stamp(to)[11..], "hours": hours, "total": q.total, "downpayment": q.downpayment, "free": open_run }));
+            }
+        }
+    }
+    Ok(json!({ "date": date, "open": open, "close": close, "starts": starts, "ends": ends }))
+}
+
 pub fn op_quote(conn: &Connection, input: &RoomBookingInput) -> Result<Value> {
     Ok(serde_json::to_value(validated(conn, input)?.0)?)
 }
@@ -442,6 +486,11 @@ pub fn op_list(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 #[tauri::command]
 pub fn list_room_bookings(db: Db, from: String, to: String) -> CmdResult {
     with(&db, |c| op_list(c, &from, &to))
+}
+
+#[tauri::command]
+pub fn plan_room(db: Db, date: String, start: Option<String>, pax: i64, exclude_id: Option<String>) -> CmdResult {
+    with(&db, |c| op_plan(c, &date, start.as_deref(), pax, exclude_id.as_deref()))
 }
 
 #[tauri::command]
@@ -691,6 +740,55 @@ mod tests {
         assert_eq!((i(&b, "downpayment"), i(&b, "paid")), (300, 300), "no default over a paid amount");
         let b = op_update(&c, &id, with_down(edit, 900)).unwrap();
         assert_eq!(i(&b, "downpayment"), 300, "a reserved booking's downpayment is already paid");
+    }
+
+    #[test]
+    fn planner_lists_free_starts_for_the_day() {
+        let c = conn();
+        op_create(&c, NOW, input("10:00", "12:00", 2)).unwrap();
+        let plan = op_plan(&c, "2026-12-01", None, 4, None).unwrap();
+        let starts = plan["starts"].as_array().unwrap();
+        assert_eq!(starts.first().unwrap()["time"], "08:00", "AC-1 from opening");
+        assert_eq!(starts.last().unwrap()["time"], "20:30", "AC-1 to 30 min before closing (21:00)");
+        let free = |t: &str| starts.iter().find(|x| x["time"] == t).unwrap()["free"].as_bool().unwrap();
+        assert!(free("09:30") && !free("10:00") && !free("11:30") && free("12:00"), "AC-1 taken inside the booking");
+        assert!(plan["ends"].as_array().unwrap().is_empty(), "no start chosen yet");
+        assert_eq!((plan["open"].as_f64(), plan["close"].as_f64()), (Some(8.0), Some(21.0)));
+    }
+
+    #[test]
+    fn planner_prices_every_length_and_stops_at_the_next_booking() {
+        let c = conn();
+        op_create(&c, NOW, input("15:00", "17:00", 2)).unwrap();
+        let plan = op_plan(&c, "2026-12-01", Some("10:00"), 8, None).unwrap();
+        let ends = plan["ends"].as_array().unwrap();
+        assert_eq!(ends[0]["end"], "10:30", "AC-2 starts 30 min after");
+        let at = |t: &str| ends.iter().find(|x| x["end"] == t).unwrap().clone();
+        let four = at("14:00");
+        assert_eq!((four["hours"].as_f64(), four["total"].as_i64(), four["downpayment"].as_i64(), four["free"].as_bool()),
+                   (Some(4.0), Some(1240), Some(500), Some(true)), "AC-2 priced like a real booking");
+        assert_eq!(at("15:00")["free"], true, "ending as the next one starts is fine");
+        assert_eq!(at("15:30")["free"], false, "AC-3");
+        assert_eq!(at("21:00")["free"], false, "AC-3 every later end stays taken");
+    }
+
+    #[test]
+    fn planner_frees_the_booking_being_edited() {
+        let c = conn();
+        let b = op_create(&c, NOW, input("10:00", "12:00", 2)).unwrap();
+        let plan = op_plan(&c, "2026-12-01", Some("10:00"), 2, Some(&s(&b, "id"))).unwrap();
+        let starts = plan["starts"].as_array().unwrap();
+        assert_eq!(starts.iter().find(|x| x["time"] == "10:30").unwrap()["free"], true, "AC-4");
+        assert!(plan["ends"].as_array().unwrap().iter().all(|e| e["free"] == true), "AC-4");
+    }
+
+    #[test]
+    fn planner_checks_persons() {
+        let c = conn();
+        for bad in [0, 11] {
+            let err = op_plan(&c, "2026-12-01", Some("10:00"), bad, None).unwrap_err().to_string();
+            assert!(err.contains("between 1 and 10"), "AC-5 {err}");
+        }
     }
 
     #[test]
