@@ -188,7 +188,7 @@ export const App: React.FC = () => {
   const closingSoon = isClosingSoon(new Date(), closeHour);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-28 lg:pb-12">
+    <div className="min-h-screen bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-12">
       {/* Clean, Calm Top Bar */}
       <header className="sticky top-0 z-30 bg-nav shadow-[0_2px_10px_rgba(45,22,6,0.18)]">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-4 py-3">
@@ -271,14 +271,14 @@ export const App: React.FC = () => {
               value={staffName}
               onChange={(e) => setStaffName(e.target.value)}
               aria-label="Staff Name"
-              className="w-20 sm:w-28 rounded-xl border border-white/25 bg-white/10 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#FBF3EC] focus:border-[#FBF3EC] focus:bg-white/15 focus:outline-none"
+              className="h-9 w-24 sm:w-28 rounded-xl border border-white/25 bg-white/10 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-[#FBF3EC] focus:border-[#FBF3EC] focus:bg-white/15 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowTutorial(true)}
               title="Open Quick Guide"
               aria-label="Open Quick Guide"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-[#FBF3EC] hover:bg-white/20 transition"
+              className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-[#FBF3EC] hover:bg-white/20 transition"
             >
               <HelpCircle className="h-5 w-5" />
             </button>
@@ -431,7 +431,7 @@ export const App: React.FC = () => {
 
       {/* Tablet & Phone Fixed Bottom Navigation Bar */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 bg-nav px-3 py-2 shadow-[0_-4px_14px_rgba(45,22,6,0.2)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(45,22,6,0.2)] lg:hidden"
         aria-label="Mobile Navigation"
       >
         <div className="mx-auto grid max-w-md grid-cols-4 gap-2">

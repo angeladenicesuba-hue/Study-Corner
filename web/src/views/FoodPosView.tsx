@@ -148,6 +148,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
   );
   const cartLines = [...productLines, ...otherLines];
   const cartTotal = cartLines.reduce((s, l) => s + l.amount, 0);
+  const cartCount = cartLines.reduce((s, l) => s + l.qty, 0);
 
   const clearCart = () => {
     setCart({});
@@ -270,9 +271,9 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
                           : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-2.5">
                       <ProductThumb product={p} />
-                      <div className="min-w-0 text-sm font-bold leading-snug text-slate-900">{p.name}</div>
+                      <div className="min-w-0 break-words text-sm font-bold leading-snug text-slate-900">{p.name}</div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
                       <span className="text-base font-extrabold text-blue-700">{formatPeso(p.price)}</span>
@@ -301,7 +302,7 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.05)]">
+          <div id="current-order" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_8px_rgba(45,22,6,0.05)]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="font-display text-lg font-semibold text-slate-900">Current Order</h2>
               {cartLines.length > 0 && (
@@ -435,6 +436,25 @@ export const FoodPosView: React.FC<FoodPosViewProps> = ({
                   : `Charge ${formatPeso(cartTotal)}`}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {mode === 'sell' && cartLines.length > 0 && <div className="h-20 lg:hidden" aria-hidden />}
+      {mode === 'sell' && cartLines.length > 0 && (
+        <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-3 lg:hidden">
+          <div className="mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-slate-900 p-2 pl-4 text-white shadow-[0_6px_20px_rgba(45,22,6,0.35)]">
+            <div className="min-w-0 flex-1 tabular-nums">
+              <p className="text-xs text-white/75">{cartCount} {cartCount === 1 ? 'item' : 'items'}{selectedVisit ? ` for ${selectedVisit.customerName}` : ''}</p>
+              <p className="text-lg font-extrabold leading-tight">{formatPeso(cartTotal)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => document.getElementById('current-order')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="shrink-0 rounded-xl bg-[#FBF3EC] px-4 py-3 text-sm font-bold text-[#8B3A00]"
+            >
+              Review order
+            </button>
           </div>
         </div>
       )}

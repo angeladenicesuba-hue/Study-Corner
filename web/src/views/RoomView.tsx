@@ -105,19 +105,19 @@ const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; c
     >
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="truncate text-lg font-bold text-slate-900">{title}</h2>
+          <h2 className="line-clamp-2 break-words text-lg font-bold leading-snug text-slate-900">{title}</h2>
           {subtitle && <p className="text-xs text-slate-600">{subtitle}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          className="-mr-1.5 shrink-0 rounded-lg p-2.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
-      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 tabular-nums">{children}</div>
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] tabular-nums sm:pb-4">{children}</div>
     </div>
   </div>
 );
@@ -262,11 +262,11 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
         <div>
           <span className={labelCls}>Persons (max {rates.maxPax})</span>
           <div className="mt-1 inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white p-1">
-            <button type="button" aria-label="Fewer persons" disabled={pax <= 1} onClick={() => setPax(pax - 1)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+            <button type="button" aria-label="Fewer persons" disabled={pax <= 1} onClick={() => setPax(pax - 1)} className="rounded-lg p-3 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
               <Minus className="h-4 w-4" />
             </button>
             <span aria-live="polite" className="w-10 text-center text-base font-bold text-slate-900">{pax}</span>
-            <button type="button" aria-label="More persons" disabled={pax >= rates.maxPax} onClick={() => setPax(pax + 1)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+            <button type="button" aria-label="More persons" disabled={pax >= rates.maxPax} onClick={() => setPax(pax + 1)} className="rounded-lg p-3 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
               <Plus className="h-4 w-4" />
             </button>
           </div>
@@ -631,7 +631,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
       </div>
 
       <div className="flex items-center gap-1.5">
-        <button type="button" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))} className="rounded-xl border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-100">
+        <button type="button" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-700 hover:bg-slate-100">
           <ChevronLeft className="h-4 w-4" />
         </button>
         <div className="grid min-w-0 flex-1 grid-cols-7 gap-1">
@@ -657,7 +657,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
             );
           })}
         </div>
-        <button type="button" aria-label="Next week" onClick={() => setDate(addDays(date, 7))} className="rounded-xl border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-100">
+        <button type="button" aria-label="Next week" onClick={() => setDate(addDays(date, 7))} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-700 hover:bg-slate-100">
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>
@@ -703,10 +703,10 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedId(b.id)}
-                    className={`pointer-events-auto absolute inset-x-0 overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
+                    className={`pointer-events-auto absolute inset-x-0 min-h-0 overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
                     style={{ top: top + 1, height: height - 2 }}
                   >
-                    <span className="block truncate font-bold">
+                    <span className={`block break-words font-bold ${height >= 80 ? 'line-clamp-2' : 'truncate'}`}>
                       {b.customerName} · {b.pax} pax
                     </span>
                     {height >= 44 && (

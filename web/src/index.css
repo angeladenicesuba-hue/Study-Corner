@@ -273,3 +273,16 @@ html.dark #printable-receipt * {
     border: none !important;
   }
 }
+
+/* Touch screens (Android tablets and phones): every control is at least 40px, a fingertip. */
+@media (pointer: coarse) {
+  button,
+  summary,
+  select,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']) {
+    min-height: 2.5rem;
+  }
+  button:has(> svg:only-child) {
+    min-width: 2.5rem;
+  }
+}

@@ -435,7 +435,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </label>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
+                    <div className="break-words text-sm font-bold leading-snug text-slate-900">{p.name}</div>
                     <div className="flex items-center gap-1.5">
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
                         {CATEGORY_LABELS[p.category] || p.category}

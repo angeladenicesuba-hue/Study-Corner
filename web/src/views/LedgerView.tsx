@@ -226,7 +226,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ staffName }) => {
               <span>Export CSV</span>
               <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
             </summary>
-            <div className="absolute right-0 z-20 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg divide-y divide-slate-100 text-xs">
+            <div className="absolute left-0 z-20 mt-1.5 w-56 sm:left-auto sm:right-0 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg divide-y divide-slate-100 text-xs">
               <div className="pb-1">
                 <button
                   type="button"
