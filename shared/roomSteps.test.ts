@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingSteps, stepStates } from './roomSteps';
+import { bookingSteps, downpaymentField, stepStates } from './roomSteps';
 
 describe('stepStates', () => {
   it('marks steps before the current one done and the rest to do', () => {
@@ -37,5 +37,25 @@ describe('bookingSteps', () => {
 
   it('a cancelled booking has no steps', () => {
     expect(at('cancelled')).toBeNull();
+  });
+});
+
+describe('downpaymentField', () => {
+  it('follows the suggested default until staff type their own (AC-9)', () => {
+    expect(downpaymentField(null, 500, 1240)).toEqual({ value: '500', amount: 500, error: '' });
+    expect(downpaymentField(null, 372, 1240).amount).toBe(372);
+    expect(downpaymentField('300', 372, 1240)).toEqual({ value: '300', amount: 300, error: '' });
+  });
+
+  it('accepts the room total and refuses outside ₱1 to the total (AC-4, AC-5)', () => {
+    expect(downpaymentField('1240', 500, 1240).error).toBe('');
+    for (const bad of ['0', '-5', '1241', '', 'abc', '12.5']) {
+      expect(downpaymentField(bad, 500, 1240)).toMatchObject({ amount: null, error: 'Enter ₱1 to ₱1,240' });
+    }
+  });
+
+  it('waits for a price before checking the range', () => {
+    expect(downpaymentField('900', undefined, undefined)).toEqual({ value: '900', amount: 900, error: '' });
+    expect(downpaymentField(null, undefined, undefined)).toEqual({ value: '', amount: null, error: '' });
   });
 });

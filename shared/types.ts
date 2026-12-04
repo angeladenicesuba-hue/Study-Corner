@@ -191,9 +191,11 @@ export interface RoomRates {
   tiers: RoomTier[];
   maxPax: number;
   extensionPerHour: number;
-  /** Suggested downpayment (₱); staff can take any amount up to the room total. */
+  /** How a new booking's suggested downpayment is worked out. */
+  downpaymentMode: 'flat' | 'percent';
+  /** Flat suggestion (₱); staff can take any amount up to the room total. */
   downpaymentDefault: number;
-  /** Unused; older app versions still read it. */
+  /** Percent-of-total suggestion. */
   downpaymentPct: number;
   refundPct: number;
 }
@@ -249,4 +251,6 @@ export interface RoomBookingInput {
   startAt: string;
   endAt: string;
   notes?: string;
+  /** What staff chose to ask for; left out, the default applies. */
+  downpayment?: number;
 }

@@ -31,3 +31,19 @@ export function bookingSteps(b: Pick<RoomBooking, 'status' | 'paid' | 'downpayme
     },
   ].map((s, i) => ({ ...s, state: states[i] }));
 }
+
+/**
+ * The booking form's downpayment: the suggested default until staff type (`typed` null), then theirs.
+ * `amount` is null while the text is not a whole peso amount from ₱1 to the room total.
+ */
+export function downpaymentField(
+  typed: string | null,
+  suggested: number | undefined,
+  total: number | undefined,
+): { value: string; amount: number | null; error: string } {
+  const value = typed ?? (suggested === undefined ? '' : String(suggested));
+  if (value === '' && typed === null) return { value, amount: null, error: '' };
+  const n = Number(value.trim());
+  const ok = value.trim() !== '' && Number.isInteger(n) && n >= 1 && (total === undefined || n <= total);
+  return ok ? { value, amount: n, error: '' } : { value, amount: null, error: `Enter ₱1 to ${formatPeso(total ?? 0)}` };
+}

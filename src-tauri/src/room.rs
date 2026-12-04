@@ -20,16 +20,29 @@ pub struct RoomTier {
     pub extra_per_pax: i64,
 }
 
+/// How a new booking's suggested downpayment is worked out.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DownpaymentMode {
+    /// `downpayment_default` pesos, at most the room total.
+    #[default]
+    Flat,
+    /// `downpayment_pct` percent of the room total.
+    Percent,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomRates {
     pub tiers: Vec<RoomTier>,
     pub max_pax: i64,
     pub extension_per_hour: i64,
-    /// What the booking screen asks for; staff can take any amount up to the room total.
+    #[serde(default)]
+    pub downpayment_mode: DownpaymentMode,
+    /// The flat suggestion; staff can take any amount up to the room total.
     #[serde(default = "default_downpayment")]
     pub downpayment_default: i64,
-    // ponytail: unused since the flat default; kept so devices on older versions still parse synced rates.
+    /// The percent suggestion. Older versions always used it, so they still read a sensible value.
     #[serde(default)]
     pub downpayment_pct: i64,
     pub refund_pct: i64,
@@ -52,6 +65,7 @@ impl Default for RoomRates {
             tiers: vec![tier(3, 5, 1000, 120), tier(6, 10, 1500, 180), tier(11, 13, 2000, 220)],
             max_pax: 10,
             extension_per_hour: 300,
+            downpayment_mode: DownpaymentMode::Flat,
             downpayment_default: default_downpayment(),
             downpayment_pct: 50,
             refund_pct: 25,
@@ -100,7 +114,10 @@ pub fn price(rates: &RoomRates, hours: f64, pax: i64) -> Result<Quote> {
         extra_pax,
         extra_pax_charge: extra_pax * tier.extra_per_pax,
         total,
-        downpayment: rates.downpayment_default.clamp(0, total),
+        downpayment: match rates.downpayment_mode {
+            DownpaymentMode::Flat => rates.downpayment_default.clamp(0, total),
+            DownpaymentMode::Percent => pct(total, rates.downpayment_pct.clamp(0, 100)),
+        },
     })
 }
 
@@ -115,6 +132,9 @@ pub struct RoomBookingInput {
     pub start_at: String,
     pub end_at: String,
     pub notes: Option<String>,
+    /// What staff chose to ask for; `None` takes the default from the rates.
+    #[serde(default)]
+    pub downpayment: Option<i64>,
 }
 
 fn rates(conn: &Connection) -> Result<RoomRates> {
@@ -176,11 +196,35 @@ fn check_slot(conn: &Connection, start: NaiveDateTime, end: NaiveDateTime, exclu
     Ok(())
 }
 
+/// ₱1,240
+fn peso(n: i64) -> String {
+    let digits = n.abs().to_string();
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    format!("{}₱{out}", if n < 0 { "-" } else { "" })
+}
+
+fn check_downpayment(amount: i64, total: i64) -> Result<()> {
+    if amount < 1 || amount > total {
+        return Err(format!("Downpayment must be between ₱1 and the room total of {}", peso(total)).into());
+    }
+    Ok(())
+}
+
 fn validated(conn: &Connection, input: &RoomBookingInput) -> Result<(Quote, String, String)> {
     let (start, end) = parse_slot(&input.start_at, &input.end_at)?;
     check_slot(conn, start, end, input.id.as_deref())?;
     let hours = (end - start).num_minutes() as f64 / 60.0;
-    let quote = price(&rates(conn)?, hours, input.pax)?;
+    let mut quote = price(&rates(conn)?, hours, input.pax)?;
+    if let Some(amount) = input.downpayment {
+        check_downpayment(amount, quote.total)?;
+        quote.downpayment = amount;
+    }
     Ok((quote, start.format(TIME_FMT).to_string(), end.format(TIME_FMT).to_string()))
 }
 
@@ -268,9 +312,7 @@ fn room_sale(customer: &str, staff: &str, lines: Vec<SaleLine>, discount: Option
 pub fn op_pay_downpayment(conn: &Connection, now: &str, id: &str, amount: Option<i64>, payments: Vec<PaymentInput>, staff: &str) -> Result<Value> {
     let b = booking_in(conn, id, &["pending"], "take a downpayment for")?;
     let amount = amount.unwrap_or_else(|| i(&b, "downpayment"));
-    if amount < 1 || amount > i(&b, "total") {
-        return Err(format!("Downpayment must be between ₱1 and the room total of ₱{}", i(&b, "total")).into());
-    }
+    check_downpayment(amount, i(&b, "total"))?;
     db::atomic(conn, || {
         let lines = vec![room_line("Meeting Room downpayment", 1, amount)];
         let sale = op_record_sale(conn, now, room_sale(&s(&b, "customerName"), staff, lines, None, payments))?;
@@ -459,7 +501,7 @@ mod tests {
     fn input(start: &str, end: &str, pax: i64) -> RoomBookingInput {
         RoomBookingInput {
             id: None, customer_name: "Ana".into(), contact: Some("0917".into()), pax,
-            start_at: format!("2026-12-01T{start}"), end_at: format!("2026-12-01T{end}"), notes: None,
+            start_at: format!("2026-12-01T{start}"), end_at: format!("2026-12-01T{end}"), notes: None, downpayment: None,
         }
     }
 
@@ -588,6 +630,48 @@ mod tests {
         assert_eq!(done["sale"]["total"], 940);
     }
 
+    fn with_down(mut i: RoomBookingInput, d: i64) -> RoomBookingInput {
+        i.downpayment = Some(d);
+        i
+    }
+
+    #[test]
+    fn staff_set_the_downpayment_when_booking() {
+        let c = conn();
+        // 10:00-14:00 for 8 pax totals 1240.
+        let b = op_create(&c, NOW, with_down(input("10:00", "14:00", 8), 300)).unwrap();
+        assert_eq!(i(&b, "downpayment"), 300, "AC-3");
+        let full = op_create(&c, NOW, with_down(input("15:00", "19:00", 8), 1240)).unwrap();
+        assert_eq!(i(&full, "downpayment"), 1240, "AC-4: equal to the total is allowed");
+        let plain = op_create(&c, NOW, input("08:00", "09:30", 2)).unwrap();
+        assert_eq!(i(&plain, "downpayment"), 500, "AC-6: blank gets the default");
+    }
+
+    #[test]
+    fn out_of_range_downpayments_are_refused_whole() {
+        let c = conn();
+        for bad in [0, -5, 1241] {
+            let err = op_create(&c, NOW, with_down(input("10:00", "14:00", 8), bad)).unwrap_err().to_string();
+            assert!(err.contains("₱1") && err.contains("1,240"), "AC-5 {bad}: {err}");
+        }
+        assert!(op_list(&c, "2026-12-01", "2026-12-01").unwrap()["bookings"].as_array().unwrap().is_empty(), "nothing saved");
+        let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
+        let id = s(&b, "id");
+        assert!(op_update(&c, &id, with_down(input("10:00", "14:00", 8), 2000)).is_err());
+        assert_eq!(i(&view(&c, &id).unwrap(), "downpayment"), 500, "AC-5: failed edit changes nothing");
+    }
+
+    #[test]
+    fn edited_downpayment_is_what_payment_suggests() {
+        let c = conn();
+        let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
+        let id = s(&b, "id");
+        let b = op_update(&c, &id, with_down(input("10:00", "14:00", 8), 700)).unwrap();
+        assert_eq!(i(&b, "downpayment"), 700, "AC-7");
+        let paid = op_pay_downpayment(&c, NOW, &id, None, cash(700), "Ana").unwrap();
+        assert_eq!(i(&paid["booking"], "paid"), 700, "AC-7: payment takes the edited amount");
+    }
+
     #[test]
     fn rates_saved_by_older_versions_still_load() {
         let old = json!({
@@ -596,6 +680,28 @@ mod tests {
         });
         let rates: RoomRates = serde_json::from_value(old).unwrap();
         assert_eq!(rates.downpayment_default, 500);
+        assert_eq!(rates.downpayment_mode, DownpaymentMode::Flat, "AC-8");
+    }
+
+    #[test]
+    fn percent_default_is_a_share_of_the_room_total() {
+        let rates = RoomRates { downpayment_mode: DownpaymentMode::Percent, downpayment_pct: 30, ..RoomRates::default() };
+        assert_eq!(price(&rates, 4.0, 8).unwrap().downpayment, 372, "30% of 1240");
+        assert_eq!(price(&rates, 3.0, 2).unwrap().downpayment, 300);
+    }
+
+    #[test]
+    fn owner_switches_the_default_in_settings() {
+        let c = conn();
+        let mut rates = serde_json::to_value(RoomRates::default()).unwrap();
+        rates["downpaymentMode"] = json!("percent");
+        rates["downpaymentPct"] = json!(30);
+        crate::commands::op_save_settings(&c, &json!({ "roomRates": rates })).unwrap();
+        assert_eq!(op_quote(&c, &input("10:00", "14:00", 8)).unwrap()["downpayment"], 372);
+        rates["downpaymentMode"] = json!("flat");
+        rates["downpaymentDefault"] = json!(800);
+        crate::commands::op_save_settings(&c, &json!({ "roomRates": rates })).unwrap();
+        assert_eq!(op_quote(&c, &input("10:00", "14:00", 8)).unwrap()["downpayment"], 800);
     }
 
     #[test]

@@ -1365,7 +1365,7 @@ mod tests {
             let c = db.lock().unwrap();
             let b = crate::room::op_create(&c, "2026-11-30T01:00:00.000Z", crate::room::RoomBookingInput {
                 id: None, customer_name: "Ana".into(), contact: None, pax: 8,
-                start_at: "2026-12-01T10:00".into(), end_at: "2026-12-01T14:00".into(), notes: None,
+                start_at: "2026-12-01T10:00".into(), end_at: "2026-12-01T14:00".into(), notes: None, downpayment: None,
             }).unwrap();
             crate::room::op_add_charge(&c, b["id"].as_str().unwrap(), "Extra chairs", 100).unwrap();
             b

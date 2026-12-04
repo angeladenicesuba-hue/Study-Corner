@@ -11,7 +11,7 @@ import {
   SaleRecord,
 } from '@shared/types';
 import { formatPeso, manilaToday } from '@shared/billing';
-import { bookingSteps } from '@shared/roomSteps';
+import { bookingSteps, downpaymentField } from '@shared/roomSteps';
 import { api, RoomHours, RoomSaleResult } from '../api';
 import { PaymentModal } from '../components/PaymentModal';
 
@@ -152,6 +152,8 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
   const [quoteError, setQuoteError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [typedDown, setTypedDown] = useState<string | null>(editing ? String(editing.downpayment) : null);
+  const down = downpaymentField(typedDown, quote?.downpayment, quote?.total);
 
   useEffect(() => {
     let live = true;
@@ -183,6 +185,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
     startAt: `${date}T${start}`,
     endAt: `${date}T${end}`,
     notes,
+    downpayment: down.amount ?? undefined,
   };
 
   useEffect(() => {
@@ -294,9 +297,32 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
                 <span className="font-bold text-slate-800">Total</span>
                 <span className="text-xl font-extrabold text-blue-700">{formatPeso(quote.total)}</span>
               </div>
-              <div className="flex justify-between text-xs text-slate-700">
-                <span>Downpayment to reserve (any amount)</span>
-                <span className="font-bold text-slate-900">{formatPeso(quote.downpayment)}</span>
+              <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
+                <div className="min-w-0">
+                  <label htmlFor="room-down" className="font-bold text-slate-800">Downpayment to reserve</label>
+                  <p className={`text-xs ${down.error ? 'font-semibold text-red-800' : 'text-slate-600'}`}>
+                    {down.error ||
+                      (typedDown === null ? 'Suggested from Room rates. Type any amount.' : (
+                        <button type="button" className="font-semibold text-blue-800 underline" onClick={() => setTypedDown(null)}>
+                          Use suggested {formatPeso(quote.downpayment)}
+                        </button>
+                      ))}
+                  </p>
+                </div>
+                <div className="relative w-32 shrink-0">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base font-bold text-slate-500">₱</span>
+                  <input
+                    id="room-down"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={quote.total}
+                    value={down.value}
+                    onChange={(e) => setTypedDown(e.target.value)}
+                    aria-invalid={Boolean(down.error)}
+                    className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-7 pr-3 text-right text-lg font-extrabold tabular-nums text-blue-700"
+                  />
+                </div>
               </div>
             </div>
           ) : (
@@ -307,7 +333,7 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
         <ErrorLine text={error} />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button>
-          <button type="submit" disabled={saving || !quote || !name.trim()} className={primaryBtn}>
+          <button type="submit" disabled={saving || !quote || !name.trim() || down.amount === null} className={primaryBtn}>
             {saving ? 'Saving...' : editing ? 'Save changes' : 'Create booking'}
           </button>
         </div>
@@ -823,7 +849,6 @@ export const RoomRatesCard: React.FC<{ settings: AppSettings; onSaved: () => voi
           [
             ['maxPax', 'Max persons'],
             ['extensionPerHour', 'Extension / hour (₱)'],
-            ['downpaymentDefault', 'Default downpayment (₱)'],
             ['refundPct', 'Cancel refund (%)'],
           ] as const
         ).map(([key, text]) => (
@@ -833,6 +858,46 @@ export const RoomRatesCard: React.FC<{ settings: AppSettings; onSaved: () => voi
           </div>
         ))}
       </div>
+      <fieldset className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <legend className="px-1 text-sm font-bold text-slate-900">Suggested downpayment</legend>
+        <p className="text-xs text-slate-600">Filled in on every new booking. Staff can still type any amount up to the room total.</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div role="radiogroup" aria-label="Downpayment type" className="inline-flex rounded-xl border border-slate-300 bg-white p-1">
+            {(
+              [
+                ['flat', 'Fixed ₱'],
+                ['percent', '% of total'],
+              ] as const
+            ).map(([mode, text]) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={rates.downpaymentMode === mode}
+                onClick={() => setRates({ ...rates, downpaymentMode: mode })}
+                className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                  rates.downpaymentMode === mode ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {rates.downpaymentMode === 'percent' ? (
+            <div className="w-28">
+              <label htmlFor="room-downpaymentPct" className={labelCls}>Percent</label>
+              <input id="room-downpaymentPct" type="number" min={1} max={100} value={rates.downpaymentPct}
+                onChange={(e) => setRates({ ...rates, downpaymentPct: num(e.target.value) })} className={field} />
+            </div>
+          ) : (
+            <div className="w-32">
+              <label htmlFor="room-downpaymentDefault" className={labelCls}>Amount (₱)</label>
+              <input id="room-downpaymentDefault" type="number" min={1} value={rates.downpaymentDefault}
+                onChange={(e) => setRates({ ...rates, downpaymentDefault: num(e.target.value) })} className={field} />
+            </div>
+          )}
+        </div>
+      </fieldset>
       {note && <p role="status" className="text-xs font-semibold text-slate-700">{note}</p>}
     </form>
   );
