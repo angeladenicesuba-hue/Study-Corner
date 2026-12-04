@@ -17,6 +17,8 @@ type CmdResult = Result<Value, String>;
 
 const BATCH: usize = 500;
 const PULL_OVERLAP_MINUTES: i64 = 5;
+/// Form rows re-read below the last one seen, so a response that lands late is still imported.
+const FORM_LOOKBACK_ROWS: i64 = 50;
 const POLL: Duration = Duration::from_secs(30);
 const MIN_GAP: Duration = Duration::from_secs(5);
 const STALE_HOURS: i64 = 24;
@@ -269,11 +271,8 @@ fn pull(db: &Mutex<Connection>, token: &str, send: &mut impl FnMut(&Value) -> Re
             .map(|t| (t.with_timezone(&Utc) - Span::minutes(PULL_OVERLAP_MINUTES)).to_rfc3339_opts(SecondsFormat::Millis, true))
             .unwrap_or_default();
         let start_row = form_start_row(&conn).map_err(es)?;
-        let mut row: i64 = db::get_meta(&conn, "form_row_seen").map_err(es)?.and_then(|r| r.parse().ok()).unwrap_or(1);
-        if start_row > 1 {
-            row = row.max(start_row - 1);
-        }
-        (since, row)
+        let seen: i64 = db::get_meta(&conn, "form_row_seen").map_err(es)?.and_then(|r| r.parse().ok()).unwrap_or(1);
+        (since, (seen - FORM_LOOKBACK_ROWS).max(start_row - 1).max(1))
     };
     let reply = check(send(&json!({ "token": token, "action": "pull", "since": since, "sinceRow": since_row }))?)?;
     let server_time = reply["serverTime"].as_str().ok_or("Sheet did not send serverTime")?.to_string();
@@ -359,7 +358,21 @@ fn clean(key: &str, v: &str) -> String {
 /// Every device derives the same id from the same form submission, so devices that import it
 /// before seeing each other's copy still end up with one student.
 fn form_student_id(form: &Record, form_row: Option<i64>) -> Option<String> {
-    form_row.map(|n| db::stable_id(&format!("form:{n}:{}:{}", field(form, "timestamp"), field(form, "fullName"))))
+    form_row.map(|n| db::stable_id(&form_key(form, n)))
+}
+
+fn form_key(form: &Record, n: i64) -> String {
+    format!("form:{n}:{}:{}", field(form, "timestamp"), field(form, "fullName"))
+}
+
+/// Imported on this device already, or by a version before `form_imports` (same row and name).
+fn form_imported(conn: &Connection, form: &Record, n: i64) -> db::Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM form_imports WHERE key = ?1)
+             OR EXISTS (SELECT 1 FROM students WHERE form_row = ?2 AND lower(trim(name)) = lower(trim(?3)))",
+        params![form_key(form, n), n, field(form, "fullName")],
+        |r| r.get(0),
+    )?)
 }
 
 fn create_student(conn: &Connection, form: &Record, form_row: Option<i64>) -> db::Result<Value> {
@@ -497,13 +510,9 @@ fn apply_forms(conn: &Connection, rows: &Value) -> db::Result<Option<String>> {
             continue;
         }
         last = last.max(n);
-        let known: i64 = conn.query_row("SELECT COUNT(*) FROM students WHERE form_row = ?1", [n], |c| c.get(0))?;
-        if n <= seen || known > 0 {
-            continue;
-        }
         let values: Vec<String> = headers.iter().map(|h| text(&r[h.as_str()])).collect();
         let form = map.record(&values);
-        if is_blank_form_row(&form) {
+        if is_blank_form_row(&form) || form_imported(conn, &form, n)? {
             continue;
         }
         forms.push(form);
@@ -525,6 +534,7 @@ fn apply_forms(conn: &Connection, rows: &Value) -> db::Result<Option<String>> {
                 None
             }
         };
+        conn.execute("INSERT OR IGNORE INTO form_imports (key) VALUES (?1)", [form_key(form, n)])?;
         known.extend(student.as_ref().map(student_record));
     }
     db::set_meta(conn, "form_row_seen", &last.to_string())?;
@@ -740,6 +750,7 @@ fn reset_for_new_sheet(conn: &Connection) -> db::Result<()> {
     conn.execute_batch(
         "DELETE FROM sync_base;
          DELETE FROM possible_duplicates;
+         DELETE FROM form_imports;
          DELETE FROM meta WHERE key IN (
              'last_pull', 'form_row_seen', 'last_sync_at', 'last_error',
              'sheet_form_tab', 'sheet_form_url', 'sheet_form_start_row', 'sheet_tabs', 'sheet_has_form_trigger'
@@ -1545,7 +1556,7 @@ mod tests {
         run(&db, &mut fake).unwrap();
         assert_eq!(db::list(&db.lock().unwrap(), "students").unwrap().len(), 6, "form rows are processed once");
         assert_eq!(fake.log[before]["action"], "pull");
-        assert_eq!(fake.log[before]["sinceRow"], 7);
+        assert_eq!(fake.log[before]["sinceRow"], 1, "re-reads the last rows in case one landed late");
     }
 
     fn live_students(db: &Mutex<Connection>) -> Vec<Value> {
@@ -1614,6 +1625,58 @@ mod tests {
         assert_eq!(live_sheet_students(&fake), 1);
         assert_eq!(fake.row("Students", dup_id)["deleted"], true);
         assert_eq!(local(&db, "visits", visit["id"].as_str().unwrap())["customerName"], "Ana Lim");
+    }
+
+    #[test]
+    fn friends_sharing_one_phone_are_separate_students() {
+        let (db, _) = setup();
+        let mut fake = Fake::default();
+        for (row, name) in [(2, "Ana Lim"), (3, "Carlo Reyes"), (4, "Mika Tan"), (5, "Jose Cruz")] {
+            fake.forms.push(json!({ "_row": row, "Timestamp": "12/04/2026 14:00:01", "Full Name": name, "Mobile Number": "09175550101" }));
+        }
+        run(&db, &mut fake).unwrap();
+        assert_eq!(live_students(&db).len(), 4, "{:?}", live_students(&db));
+        assert_eq!(live_sheet_students(&fake), 4);
+        assert!(duplicates(&db).unwrap().as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_row_that_lands_late_is_still_imported() {
+        let (db, _) = setup();
+        let mut fake = Fake::default();
+        fake.forms.push(json!({ "_row": 2, "Full Name": "Ana Lim", "Mobile Number": "09175550101" }));
+        fake.forms.push(json!({ "_row": 4, "Full Name": "Mika Tan", "Mobile Number": "09175550103" }));
+        run(&db, &mut fake).unwrap();
+        fake.forms.push(json!({ "_row": 3, "Full Name": "Carlo Reyes", "Mobile Number": "09175550102" }));
+        run(&db, &mut fake).unwrap();
+        assert_eq!(live_students(&db).len(), 3);
+    }
+
+    #[test]
+    fn a_new_response_in_a_deleted_rows_place_is_imported() {
+        let (db, _) = setup();
+        let mut fake = Fake::default();
+        fake.forms.push(json!({ "_row": 2, "Timestamp": "12/04/2026 09:00:00", "Full Name": "Test Only", "Mobile Number": "09175550199" }));
+        run(&db, &mut fake).unwrap();
+        // Staff delete the test response in the Sheet; the next submission takes row 2.
+        fake.forms = vec![json!({ "_row": 2, "Timestamp": "12/04/2026 15:30:00", "Full Name": "Ana Lim", "Mobile Number": "09175550101" })];
+        run(&db, &mut fake).unwrap();
+        assert!(live_students(&db).iter().any(|s| s["name"] == "Ana Lim"));
+    }
+
+    #[test]
+    fn a_resolved_duplicate_is_not_asked_again() {
+        let (db, _) = setup();
+        let mut fake = Fake::default();
+        fake.forms.push(json!({ "_row": 2, "Full Name": "Mark Villanueva" }));
+        fake.forms.push(json!({ "_row": 3, "Full Name": "Mark Villanueva" }));
+        run(&db, &mut fake).unwrap();
+        let list = duplicates(&db).unwrap();
+        let id = list[0]["id"].as_str().unwrap().to_string();
+        resolve(&db, &id, "new", None).unwrap();
+        run(&db, &mut fake).unwrap();
+        assert!(duplicates(&db).unwrap().as_array().unwrap().is_empty());
+        assert_eq!(live_students(&db).len(), 2);
     }
 
     #[test]

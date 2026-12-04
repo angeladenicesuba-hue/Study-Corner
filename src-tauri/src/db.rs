@@ -210,6 +210,11 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
             Ok(())
         })?;
     }
+    if version < 5 {
+        // Form responses this device has imported, by row and content: a row number alone is
+        // reused when staff delete a response in the Sheet.
+        conn.execute_batch("CREATE TABLE form_imports (key TEXT PRIMARY KEY); PRAGMA user_version = 5;")?;
+    }
     Ok(())
 }
 
@@ -676,7 +681,7 @@ mod tests {
     fn migrates_from_empty_and_seeds() {
         let c = db();
         let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 4);
+        assert_eq!(v, 5);
         assert_eq!(device_id(&c).unwrap().len(), 36);
         let products = list(&c, "products").unwrap();
         assert_eq!(products.len(), 22);

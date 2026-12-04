@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import scriptText from '../../../apps-script/Code.gs?raw';
 import { api, SheetPreview, SheetStatus } from '../api';
+import { parseConnectionCode } from '../connectionCode';
 import { DuplicatesView } from './DuplicatesView';
 import { FormTriggerBadge } from './StudentsView';
 
@@ -84,18 +85,6 @@ const CopyButton: React.FC<{ text: string; label: string }> = ({ text, label }) 
     </button>
   );
 };
-
-function makeToken(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const limit = 256 - (256 % chars.length);
-  let out = '';
-  while (out.length < 40) {
-    for (const b of crypto.getRandomValues(new Uint8Array(64))) {
-      if (b < limit && out.length < 40) out += chars[b % chars.length];
-    }
-  }
-  return out;
-}
 
 /* ---------------- PIN screens ---------------- */
 
@@ -227,9 +216,8 @@ const Unlock_: React.FC<{ onDone: (s: SheetStatus) => void }> = ({ onDone }) => 
 const STEP_TITLES = [
   'Open the script editor',
   'Paste the Study Corner script',
-  'Make a secret token',
-  'Setup Form, tabs & trigger',
   'Publish the script',
+  'Run setup in the Sheet',
   'Connect',
 ];
 
@@ -243,6 +231,8 @@ const Wizard: React.FC<{
   onCancel?: () => void;
 }> = ({ switching, onDone, onCancel }) => {
   const [step, setStep] = useState(0);
+  const [code, setCode] = useState('');
+  const [manual, setManual] = useState(false);
   const [token, setToken] = useState('');
   const [url, setUrl] = useState('');
   const [startRowInput, setStartRowInput] = useState('');
@@ -257,10 +247,15 @@ const Wizard: React.FC<{
       setError(parsed.error);
       return;
     }
+    const pair = manual ? { url: url.trim(), token: token.trim() } : parseConnectionCode(code);
+    if (!pair) {
+      setError('That is not a connection code. In the Sheet click Study Corner > Show connection code and copy it again.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      onDone(await api.sheetConnect(url.trim(), token.trim(), parsed.value));
+      onDone(await api.sheetConnect(pair.url, pair.token, parsed.value));
     } catch (err: any) {
       setError(err?.message || 'Could not connect.');
     } finally {
@@ -281,8 +276,8 @@ const Wizard: React.FC<{
         <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-sm text-slate-800 space-y-1">
           <div className="font-bold text-blue-950">Option B: Brand-new blank Sheet</div>
           <p>
-            Create a blank Google Sheet first. You can auto-create the Registration Form, all POS tabs, and the
-            form trigger in Step 4 (or right inside this app).
+            Create a blank Google Sheet first. Step 4 creates the Registration Form, all POS tabs and the
+            form trigger for you.
           </p>
         </div>
       </div>
@@ -307,54 +302,6 @@ const Wizard: React.FC<{
     </div>,
     <div key="3" className="space-y-3">
       <ol className="list-decimal space-y-2 pl-5 text-base text-slate-800">
-        <li>Press <Kbd>Generate token</Kbd>, then <Kbd>Copy</Kbd>.</li>
-        <li>In Apps Script click the gear icon (<Kbd>Project Settings</Kbd>), scroll to <Kbd>Script Properties</Kbd>, and click <Kbd>Add script property</Kbd>.</li>
-        <li>Property: <Kbd>SYNC_TOKEN</Kbd>. Value: paste the token. Click <Kbd>Save script properties</Kbd>.</li>
-      </ol>
-      <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-        <span>Keep this token secret. Anyone who has it can read and change your sheet. Never post it in chat, email, or a screenshot.</span>
-      </div>
-      {token ? (
-        <div className="space-y-2">
-          <label htmlFor="token-view" className="block text-sm font-bold text-slate-800">Your token</label>
-          <input id="token-view" readOnly value={token} onFocus={(e) => e.currentTarget.select()}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 font-mono text-sm text-slate-900" />
-          <div className="flex flex-wrap gap-2">
-            <CopyButton text={token} label="Copy" />
-            <button type="button" className={ghostBtn} onClick={() => setToken(makeToken())}>Make a new one</button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" className={primaryBtn} onClick={() => setToken(makeToken())}>Generate token</button>
-      )}
-    </div>,
-    <div key="4" className="space-y-3">
-      <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-sm text-slate-800 space-y-2">
-        <div className="font-bold text-blue-950">Brand-new blank Sheet (automatic setup)</div>
-        <ol className="list-decimal space-y-1.5 pl-5">
-          <li>Reload your Google Sheet tab so the <Kbd>Study Corner</Kbd> menu appears.</li>
-          <li>Click <Kbd>Study Corner</Kbd> &gt; <Kbd>Setup New Form &amp; All Tabs</Kbd>.</li>
-          <li>When Google asks for access, pick your account, click <Kbd>Advanced</Kbd>, <Kbd>Go to project (unsafe)</Kbd>, and <Kbd>Allow</Kbd>.</li>
-        </ol>
-        <p className="text-xs text-blue-900">
-          You can skip manual trigger creation — this sets up the Google Form, all POS tabs, and the <Kbd>onFormSubmit</Kbd> trigger automatically.
-        </p>
-      </div>
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-800 space-y-2">
-        <div className="font-bold text-slate-900">Existing Sheet + Form</div>
-        <ol className="list-decimal space-y-1.5 pl-5">
-          <li>
-            Reload your Google Sheet and click <Kbd>Study Corner</Kbd> &gt; <Kbd>Setup Tabs &amp; Trigger (Keep Existing Form)</Kbd>,{' '}
-            <em>or</em> in Apps Script click the clock icon (<Kbd>Triggers</Kbd>) &gt; <Kbd>Add Trigger</Kbd> &gt;{' '}
-            <Kbd>onFormSubmit</Kbd> &gt; <Kbd>From spreadsheet</Kbd> &gt; <Kbd>On form submit</Kbd> &gt; <Kbd>Save</Kbd>.
-          </li>
-          <li>Allow permissions when prompted (this is your own script, so the warning is normal).</li>
-        </ol>
-      </div>
-    </div>,
-    <div key="5" className="space-y-3">
-      <ol className="list-decimal space-y-2 pl-5 text-base text-slate-800">
         <li>Click <Kbd>Deploy</Kbd> then <Kbd>New deployment</Kbd>. Click the gear next to &ldquo;Select type&rdquo; and choose <Kbd>Web app</Kbd>.</li>
         <li>Execute as: <Kbd>Me</Kbd>. Who has access: <Kbd>Anyone</Kbd>. (Anyone only means the link can be reached. Every request is still refused without your token.)</li>
         <li>Click <Kbd>Deploy</Kbd> and copy the <Kbd>Web app URL</Kbd>. It ends in <Kbd>/exec</Kbd>.</li>
@@ -364,25 +311,56 @@ const Wizard: React.FC<{
         &gt; <Kbd>Edit</Kbd> &gt; <Kbd>Version: New version</Kbd> &gt; <Kbd>Deploy</Kbd> so the URL stays the same.
       </p>
     </div>,
-    <form key="6" onSubmit={connect} className="space-y-4">
+    <div key="4" className="space-y-3">
+      <ol className="list-decimal space-y-2 pl-5 text-base text-slate-800">
+        <li>Go back to the Google Sheet tab and reload it. A <Kbd>Study Corner</Kbd> menu appears.</li>
+        <li>Click <Kbd>Study Corner</Kbd> &gt; <Kbd>Set up Study Corner</Kbd>.</li>
+        <li>When Google asks for access, pick your account, click <Kbd>Advanced</Kbd>, <Kbd>Go to project (unsafe)</Kbd>, and <Kbd>Allow</Kbd>. It is your own script, so the warning is normal. Then click the menu item again.</li>
+        <li>A box shows your <Kbd>connection code</Kbd>. Press <Kbd>Copy code</Kbd>.</li>
+      </ol>
+      <p className="text-xs text-slate-600">
+        Setup adds the app tabs, the form trigger and a secret token. It makes a Registration Form only when the Sheet has none,
+        so an existing form and its responses are kept.
+      </p>
+      <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+        <span>Keep the code secret. Anyone who has it can read and change your sheet. Never post it in chat, email, or a screenshot.</span>
+      </div>
+    </div>,
+    <form key="5" onSubmit={connect} className="space-y-4">
       {switching && (
         <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <span>All the data on this device will be uploaded to this new sheet.</span>
         </div>
       )}
-      <div>
-        <label htmlFor="sheet-url" className="block text-sm font-bold text-slate-800">Web app URL</label>
-        <input id="sheet-url" type="url" required autoComplete="off" value={url}
-          onChange={(e) => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/.../exec"
-          className={inputCls} />
-      </div>
-      <div>
-        <label htmlFor="sheet-token" className="block text-sm font-bold text-slate-800">Secret token</label>
-        <input id="sheet-token" type="password" required autoComplete="off" value={token}
-          onChange={(e) => setToken(e.target.value)} className={inputCls} />
-        <p className="mt-1 text-xs text-slate-600">Filled in from step 3. It is never shown again after you connect.</p>
-      </div>
+      {manual ? (
+        <>
+          <div>
+            <label htmlFor="sheet-url" className="block text-sm font-bold text-slate-800">Web app URL</label>
+            <input id="sheet-url" type="url" required autoComplete="off" value={url}
+              onChange={(e) => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/.../exec"
+              className={inputCls} />
+          </div>
+          <div>
+            <label htmlFor="sheet-token" className="block text-sm font-bold text-slate-800">Secret token</label>
+            <input id="sheet-token" type="password" required autoComplete="off" value={token}
+              onChange={(e) => setToken(e.target.value)} className={inputCls} />
+            <p className="mt-1 text-xs text-slate-600">The <Kbd>SYNC_TOKEN</Kbd> in Apps Script &gt; Project Settings &gt; Script Properties.</p>
+          </div>
+        </>
+      ) : (
+        <div>
+          <label htmlFor="sheet-code" className="block text-sm font-bold text-slate-800">Connection code</label>
+          <input id="sheet-code" type="password" required autoComplete="off" value={code}
+            onChange={(e) => setCode(e.target.value)} placeholder="Paste the code from step 4"
+            className={inputCls} />
+          <p className="mt-1 text-xs text-slate-600">It is never shown again after you connect.</p>
+        </div>
+      )}
+      <button type="button" className="text-sm font-semibold text-blue-800 underline" onClick={() => { setManual(!manual); setError(''); }}>
+        {manual ? 'Use a connection code instead' : 'Enter the web app URL and token instead'}
+      </button>
       <div>
         <label htmlFor="sheet-start-row" className="block text-sm font-bold text-slate-800">
           Start importing from row <span className="font-normal text-slate-500">(optional)</span>
@@ -406,13 +384,13 @@ const Wizard: React.FC<{
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800">
           <p>{error}</p>
           <p className="mt-1 font-normal">
-            Check the token in step 3, or the deployment in step 5, then try again.
+            Check the deployment in step 3, or copy the code again in step 4, then try again.
             <button type="button" className="ml-2 underline" onClick={() => setStep(2)}>Go to step 3</button>
-            <button type="button" className="ml-2 underline" onClick={() => setStep(4)}>Go to step 5</button>
+            <button type="button" className="ml-2 underline" onClick={() => setStep(3)}>Go to step 4</button>
           </p>
         </div>
       )}
-      <button type="submit" disabled={busy || !url || !token} className={`${primaryBtn} w-full`}>
+      <button type="submit" disabled={busy || (manual ? !url || !token : !code)} className={`${primaryBtn} w-full`}>
         {busy ? 'Testing...' : 'Test & connect'}
       </button>
     </form>,
@@ -424,7 +402,7 @@ const Wizard: React.FC<{
         <h2 className="text-xl font-bold tracking-tight text-slate-900">
           {switching ? 'Connect a different sheet' : 'Connect your Google Sheet'}
         </h2>
-        <p className="mt-0.5 text-sm text-slate-600">About 10 minutes. You need the Google account that owns the Sheet.</p>
+        <p className="mt-0.5 text-sm text-slate-600">About 5 minutes. You need the Google account that owns the Sheet.</p>
       </div>
 
       <div>
@@ -450,8 +428,7 @@ const Wizard: React.FC<{
           <ArrowLeft className="h-4 w-4" /> {step === 0 && onCancel ? 'Cancel' : 'Back'}
         </button>
         {step < last && (
-          <button type="button" className={primaryBtn} onClick={() => setStep(step + 1)}
-            disabled={step === 2 && !token}>
+          <button type="button" className={primaryBtn} onClick={() => setStep(step + 1)}>
             Next <ArrowRight className="h-4 w-4" />
           </button>
         )}
