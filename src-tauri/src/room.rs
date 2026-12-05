@@ -1,7 +1,7 @@
 use crate::billing::{self, SaleLine};
 use crate::commands::{i, nonempty, op_add_expense, op_record_sale, s, with, CmdResult, Db, ExpenseInput, PaymentInput, RecordSaleInput};
 use crate::db::{self, Result};
-use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -20,14 +20,36 @@ pub struct RoomTier {
     pub extra_per_pax: i64,
 }
 
+/// How a new booking's suggested downpayment is worked out.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DownpaymentMode {
+    /// `downpayment_default` pesos, at most the room total.
+    #[default]
+    Flat,
+    /// `downpayment_pct` percent of the room total.
+    Percent,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomRates {
     pub tiers: Vec<RoomTier>,
     pub max_pax: i64,
     pub extension_per_hour: i64,
+    #[serde(default)]
+    pub downpayment_mode: DownpaymentMode,
+    /// The flat suggestion; staff can take any amount up to the room total.
+    #[serde(default = "default_downpayment")]
+    pub downpayment_default: i64,
+    /// The percent suggestion. Older versions always used it, so they still read a sensible value.
+    #[serde(default)]
     pub downpayment_pct: i64,
     pub refund_pct: i64,
+}
+
+fn default_downpayment() -> i64 {
+    500
 }
 
 impl Default for RoomRates {
@@ -43,6 +65,8 @@ impl Default for RoomRates {
             tiers: vec![tier(3, 5, 1000, 120), tier(6, 10, 1500, 180), tier(11, 13, 2000, 220)],
             max_pax: 10,
             extension_per_hour: 300,
+            downpayment_mode: DownpaymentMode::Flat,
+            downpayment_default: default_downpayment(),
             downpayment_pct: 50,
             refund_pct: 25,
         }
@@ -90,7 +114,10 @@ pub fn price(rates: &RoomRates, hours: f64, pax: i64) -> Result<Quote> {
         extra_pax,
         extra_pax_charge: extra_pax * tier.extra_per_pax,
         total,
-        downpayment: pct(total, rates.downpayment_pct),
+        downpayment: match rates.downpayment_mode {
+            DownpaymentMode::Flat => rates.downpayment_default.clamp(0, total),
+            DownpaymentMode::Percent => pct(total, rates.downpayment_pct.clamp(0, 100)),
+        },
     })
 }
 
@@ -105,6 +132,9 @@ pub struct RoomBookingInput {
     pub start_at: String,
     pub end_at: String,
     pub notes: Option<String>,
+    /// What staff chose to ask for; `None` takes the default from the rates.
+    #[serde(default)]
+    pub downpayment: Option<i64>,
 }
 
 fn rates(conn: &Connection) -> Result<RoomRates> {
@@ -166,11 +196,35 @@ fn check_slot(conn: &Connection, start: NaiveDateTime, end: NaiveDateTime, exclu
     Ok(())
 }
 
+/// ₱1,240
+fn peso(n: i64) -> String {
+    let digits = n.abs().to_string();
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    format!("{}₱{out}", if n < 0 { "-" } else { "" })
+}
+
+fn check_downpayment(amount: i64, total: i64) -> Result<()> {
+    if amount < 1 || amount > total {
+        return Err(format!("Downpayment must be between ₱1 and the room total of {}", peso(total)).into());
+    }
+    Ok(())
+}
+
 fn validated(conn: &Connection, input: &RoomBookingInput) -> Result<(Quote, String, String)> {
     let (start, end) = parse_slot(&input.start_at, &input.end_at)?;
     check_slot(conn, start, end, input.id.as_deref())?;
     let hours = (end - start).num_minutes() as f64 / 60.0;
-    let quote = price(&rates(conn)?, hours, input.pax)?;
+    let mut quote = price(&rates(conn)?, hours, input.pax)?;
+    if let Some(amount) = input.downpayment {
+        check_downpayment(amount, quote.total)?;
+        quote.downpayment = amount;
+    }
     Ok((quote, start.format(TIME_FMT).to_string(), end.format(TIME_FMT).to_string()))
 }
 
@@ -202,6 +256,55 @@ fn booking_in(conn: &Connection, id: &str, statuses: &[&str], action: &str) -> R
         return Err(format!("Cannot {action} a booking that is {}", s(&b, "status")).into());
     }
     Ok(b)
+}
+
+/// Everything the booking form needs for one day in one call: each half-hour start and whether
+/// it is free, and for a chosen `start` ("HH:MM") each end time with its price. Ends stop being
+/// free at the first one that overlaps an active booking. `exclude` is the booking being edited.
+pub fn op_plan(conn: &Connection, date: &str, start: Option<&str>, pax: i64, exclude: Option<&str>) -> Result<Value> {
+    let rates = rates(conn)?;
+    if pax < 1 || pax > rates.max_pax {
+        return Err(format!("Pax must be between 1 and {}", rates.max_pax).into());
+    }
+    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| format!("Invalid date '{date}'"))?;
+    let (open, close) = business_hours(conn, day)?;
+    let (first, last) = ((open * 60.0).round() as i64, (close * 60.0).round() as i64);
+    let stamp = |m: i64| format!("{date}T{:02}:{:02}", m / 60, m % 60);
+    let mut booked: Vec<Value> = db::list(conn, "room_bookings")?
+        .into_iter()
+        .filter(|b| ACTIVE.contains(&s(b, "status").as_str()) && Some(s(b, "id").as_str()) != exclude && s(b, "startAt").starts_with(date))
+        .collect();
+    booked.sort_by_key(|b| s(b, "startAt"));
+    let busy: Vec<(String, String)> = booked.iter().map(|b| (s(b, "startAt"), s(b, "endAt"))).collect();
+    let free = |from: i64, to: i64| {
+        let (from, to) = (stamp(from), stamp(to));
+        !busy.iter().any(|(s, e)| *s < to && *e > from)
+    };
+    let starts: Vec<Value> = (first..last - 29)
+        .step_by(30)
+        .map(|m| json!({ "time": &stamp(m)[11..], "free": free(m, m + 30) }))
+        .collect();
+    let mut ends = vec![];
+    if let Some(start) = start {
+        let t = NaiveTime::parse_from_str(start, "%H:%M").map_err(|_| format!("Invalid time '{start}'"))?;
+        let from = (t.hour() * 60 + t.minute()) as i64;
+        if from < first || from + 30 > last || from % 30 != 0 {
+            return Err(format!("Pick a start between {} and {}", &stamp(first)[11..], &stamp(last - 30)[11..]).into());
+        }
+        let mut open_run = true;
+        for to in (from + 30..=last).step_by(30) {
+            open_run = open_run && free(from, to);
+            let hours = (to - from) as f64 / 60.0;
+            if let Ok(q) = price(&rates, hours, pax) {
+                ends.push(json!({ "end": &stamp(to)[11..], "hours": hours, "total": q.total, "downpayment": q.downpayment, "free": open_run }));
+            }
+        }
+    }
+    let busy_out: Vec<Value> = booked
+        .iter()
+        .map(|b| json!({ "start": &s(b, "startAt")[11..], "end": &s(b, "endAt")[11..], "customerName": s(b, "customerName") }))
+        .collect();
+    Ok(json!({ "date": date, "open": open, "close": close, "starts": starts, "ends": ends, "busy": busy_out }))
 }
 
 pub fn op_quote(conn: &Connection, input: &RoomBookingInput) -> Result<Value> {
@@ -237,9 +340,16 @@ pub fn op_create(conn: &Connection, now: &str, input: RoomBookingInput) -> Resul
 
 pub fn op_update(conn: &Connection, id: &str, input: RoomBookingInput) -> Result<Value> {
     need_name(&input)?;
-    booking_in(conn, id, &["pending", "reserved"], "edit")?;
-    let (quote, start, end) = validated(conn, &RoomBookingInput { id: Some(id.into()), ..input.clone() })?;
-    db::update(conn, "room_bookings", id, &fields(&input, &quote, start, end))?;
+    let b = booking_in(conn, id, &["pending", "reserved"], "edit")?;
+    // Once reserved, the downpayment is money already taken: edits change the slot, not that.
+    let paid = s(&b, "status") == "reserved";
+    let downpayment = if paid { None } else { input.downpayment };
+    let (quote, start, end) = validated(conn, &RoomBookingInput { id: Some(id.into()), downpayment, ..input.clone() })?;
+    let mut row = fields(&input, &quote, start, end);
+    if paid {
+        row["downpayment"] = b["downpayment"].clone();
+    }
+    db::update(conn, "room_bookings", id, &row)?;
     view(conn, id)
 }
 
@@ -254,13 +364,15 @@ fn room_sale(customer: &str, staff: &str, lines: Vec<SaleLine>, discount: Option
     }
 }
 
-pub fn op_pay_downpayment(conn: &Connection, now: &str, id: &str, payments: Vec<PaymentInput>, staff: &str) -> Result<Value> {
+/// `amount` is what the customer pays now (any amount up to the room total); `None` takes the booking's default.
+pub fn op_pay_downpayment(conn: &Connection, now: &str, id: &str, amount: Option<i64>, payments: Vec<PaymentInput>, staff: &str) -> Result<Value> {
     let b = booking_in(conn, id, &["pending"], "take a downpayment for")?;
-    let amount = i(&b, "downpayment");
+    let amount = amount.unwrap_or_else(|| i(&b, "downpayment"));
+    check_downpayment(amount, i(&b, "total"))?;
     db::atomic(conn, || {
         let lines = vec![room_line("Meeting Room downpayment", 1, amount)];
         let sale = op_record_sale(conn, now, room_sale(&s(&b, "customerName"), staff, lines, None, payments))?;
-        db::update(conn, "room_bookings", id, &json!({ "status": "reserved", "paid": amount }))?;
+        db::update(conn, "room_bookings", id, &json!({ "status": "reserved", "paid": amount, "downpayment": amount }))?;
         Ok(json!({ "booking": view(conn, id)?, "sale": sale }))
     })
 }
@@ -382,6 +494,11 @@ pub fn list_room_bookings(db: Db, from: String, to: String) -> CmdResult {
 }
 
 #[tauri::command]
+pub fn plan_room(db: Db, date: String, start: Option<String>, pax: i64, exclude_id: Option<String>) -> CmdResult {
+    with(&db, |c| op_plan(c, &date, start.as_deref(), pax, exclude_id.as_deref()))
+}
+
+#[tauri::command]
 pub fn quote_room_booking(db: Db, input: RoomBookingInput) -> CmdResult {
     with(&db, |c| op_quote(c, &input))
 }
@@ -397,8 +514,8 @@ pub fn update_room_booking(db: Db, id: String, input: RoomBookingInput) -> CmdRe
 }
 
 #[tauri::command]
-pub fn pay_room_downpayment(db: Db, id: String, payments: Vec<PaymentInput>, staff_name: String) -> CmdResult {
-    with(&db, |c| op_pay_downpayment(c, &db::now(c)?, &id, payments, &staff_name))
+pub fn pay_room_downpayment(db: Db, id: String, amount: Option<i64>, payments: Vec<PaymentInput>, staff_name: String) -> CmdResult {
+    with(&db, |c| op_pay_downpayment(c, &db::now(c)?, &id, amount, payments, &staff_name))
 }
 
 #[tauri::command]
@@ -445,7 +562,7 @@ mod tests {
     fn input(start: &str, end: &str, pax: i64) -> RoomBookingInput {
         RoomBookingInput {
             id: None, customer_name: "Ana".into(), contact: Some("0917".into()), pax,
-            start_at: format!("2026-12-01T{start}"), end_at: format!("2026-12-01T{end}"), notes: None,
+            start_at: format!("2026-12-01T{start}"), end_at: format!("2026-12-01T{end}"), notes: None, downpayment: None,
         }
     }
 
@@ -465,7 +582,7 @@ mod tests {
         assert_eq!(total(5.5, 6), 1500, "a started hour counts");
         assert_eq!(total(8.0, 10), 1500 + 4 * 180);
         assert_eq!(total(12.0, 7), 2220);
-        assert_eq!(price(&RoomRates::default(), 4.0, 8).unwrap().downpayment, 620);
+        assert_eq!(price(&RoomRates::default(), 4.0, 8).unwrap().downpayment, 500);
         assert!(price(&RoomRates::default(), 4.0, 11).is_err());
         assert!(price(&RoomRates::default(), 4.0, 0).is_err());
         assert!(price(&RoomRates::default(), 14.0, 2).is_err());
@@ -511,14 +628,14 @@ mod tests {
         let c = conn();
         let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
         let id = s(&b, "id");
-        assert_eq!((i(&b, "total"), i(&b, "downpayment")), (1240, 620));
+        assert_eq!((i(&b, "total"), i(&b, "downpayment")), (1240, 500));
         assert!(op_start(&c, &id).is_err(), "must be reserved first");
 
-        let paid = op_pay_downpayment(&c, NOW, &id, cash(620), "Ana").unwrap();
+        let paid = op_pay_downpayment(&c, NOW, &id, Some(620), cash(620), "Ana").unwrap();
         assert_eq!(paid["booking"]["status"], "reserved");
         assert_eq!(paid["sale"]["total"], 620);
         assert_eq!(paid["sale"]["lines"][0]["type"], "room");
-        assert!(op_pay_downpayment(&c, NOW, &id, cash(620), "Ana").is_err());
+        assert!(op_pay_downpayment(&c, NOW, &id, Some(620), cash(620), "Ana").is_err());
         assert!(op_extend(&c, &id, 1).is_err(), "only in-use bookings extend");
 
         op_start(&c, &id).unwrap();
@@ -549,11 +666,175 @@ mod tests {
     }
 
     #[test]
+    fn downpayment_is_a_flat_default_not_tied_to_hours() {
+        let rates = RoomRates::default();
+        assert_eq!(rates.downpayment_default, 500);
+        assert_eq!(price(&rates, 3.0, 2).unwrap().downpayment, 500);
+        assert_eq!(price(&rates, 12.0, 10).unwrap().downpayment, 500);
+        let big = RoomRates { downpayment_default: 5000, ..RoomRates::default() };
+        assert_eq!(price(&big, 3.0, 2).unwrap().downpayment, 1000, "never more than the total");
+    }
+
+    #[test]
+    fn staff_take_any_downpayment_amount() {
+        let c = conn();
+        let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
+        let id = s(&b, "id");
+        assert!(op_pay_downpayment(&c, NOW, &id, Some(0), cash(0), "Ana").is_err());
+        assert!(op_pay_downpayment(&c, NOW, &id, Some(1241), cash(1241), "Ana").is_err(), "more than the room total");
+        let paid = op_pay_downpayment(&c, NOW, &id, Some(300), cash(300), "Ana").unwrap();
+        let b = &paid["booking"];
+        assert_eq!((s(b, "status"), i(b, "paid"), i(b, "downpayment"), i(b, "balance")), ("reserved".into(), 300, 300, 940));
+        assert_eq!(paid["sale"]["total"], 300);
+        op_start(&c, &id).unwrap();
+        let done = op_checkout(&c, NOW, &id, cash(940), None, "Ana").unwrap();
+        assert_eq!(done["sale"]["total"], 940);
+    }
+
+    fn with_down(mut i: RoomBookingInput, d: i64) -> RoomBookingInput {
+        i.downpayment = Some(d);
+        i
+    }
+
+    #[test]
+    fn staff_set_the_downpayment_when_booking() {
+        let c = conn();
+        // 10:00-14:00 for 8 pax totals 1240.
+        let b = op_create(&c, NOW, with_down(input("10:00", "14:00", 8), 300)).unwrap();
+        assert_eq!(i(&b, "downpayment"), 300, "AC-3");
+        let full = op_create(&c, NOW, with_down(input("15:00", "19:00", 8), 1240)).unwrap();
+        assert_eq!(i(&full, "downpayment"), 1240, "AC-4: equal to the total is allowed");
+        let plain = op_create(&c, NOW, input("08:00", "09:30", 2)).unwrap();
+        assert_eq!(i(&plain, "downpayment"), 500, "AC-6: blank gets the default");
+    }
+
+    #[test]
+    fn out_of_range_downpayments_are_refused_whole() {
+        let c = conn();
+        for bad in [0, -5, 1241] {
+            let err = op_create(&c, NOW, with_down(input("10:00", "14:00", 8), bad)).unwrap_err().to_string();
+            assert!(err.contains("₱1") && err.contains("1,240"), "AC-5 {bad}: {err}");
+        }
+        assert!(op_list(&c, "2026-12-01", "2026-12-01").unwrap()["bookings"].as_array().unwrap().is_empty(), "nothing saved");
+        let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
+        let id = s(&b, "id");
+        assert!(op_update(&c, &id, with_down(input("10:00", "14:00", 8), 2000)).is_err());
+        assert_eq!(i(&view(&c, &id).unwrap(), "downpayment"), 500, "AC-5: failed edit changes nothing");
+    }
+
+    #[test]
+    fn edited_downpayment_is_what_payment_suggests() {
+        let c = conn();
+        let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
+        let id = s(&b, "id");
+        let b = op_update(&c, &id, with_down(input("10:00", "14:00", 8), 700)).unwrap();
+        assert_eq!(i(&b, "downpayment"), 700, "AC-7");
+        let paid = op_pay_downpayment(&c, NOW, &id, None, cash(700), "Ana").unwrap();
+        assert_eq!(i(&paid["booking"], "paid"), 700, "AC-7: payment takes the edited amount");
+    }
+
+    #[test]
+    fn editing_a_paid_booking_keeps_what_was_paid() {
+        let c = conn();
+        let b = op_create(&c, NOW, with_down(input("10:00", "13:00", 4), 300)).unwrap();
+        let id = s(&b, "id");
+        op_pay_downpayment(&c, NOW, &id, None, cash(300), "Ana").unwrap();
+        let mut edit = input("10:00", "14:00", 4);
+        edit.customer_name = "Ana B".into();
+        let b = op_update(&c, &id, edit.clone()).unwrap();
+        assert_eq!((i(&b, "downpayment"), i(&b, "paid")), (300, 300), "no default over a paid amount");
+        let b = op_update(&c, &id, with_down(edit, 900)).unwrap();
+        assert_eq!(i(&b, "downpayment"), 300, "a reserved booking's downpayment is already paid");
+    }
+
+    #[test]
+    fn planner_lists_free_starts_for_the_day() {
+        let c = conn();
+        op_create(&c, NOW, input("10:00", "12:00", 2)).unwrap();
+        let plan = op_plan(&c, "2026-12-01", None, 4, None).unwrap();
+        let starts = plan["starts"].as_array().unwrap();
+        assert_eq!(starts.first().unwrap()["time"], "08:00", "AC-1 from opening");
+        assert_eq!(starts.last().unwrap()["time"], "20:30", "AC-1 to 30 min before closing (21:00)");
+        let free = |t: &str| starts.iter().find(|x| x["time"] == t).unwrap()["free"].as_bool().unwrap();
+        assert!(free("09:30") && !free("10:00") && !free("11:30") && free("12:00"), "AC-1 taken inside the booking");
+        assert!(plan["ends"].as_array().unwrap().is_empty(), "no start chosen yet");
+        assert_eq!(plan["busy"], json!([{ "start": "10:00", "end": "12:00", "customerName": "Ana" }]), "booked periods, named, for the form");
+        assert_eq!((plan["open"].as_f64(), plan["close"].as_f64()), (Some(8.0), Some(21.0)));
+    }
+
+    #[test]
+    fn planner_prices_every_length_and_stops_at_the_next_booking() {
+        let c = conn();
+        op_create(&c, NOW, input("15:00", "17:00", 2)).unwrap();
+        let plan = op_plan(&c, "2026-12-01", Some("10:00"), 8, None).unwrap();
+        let ends = plan["ends"].as_array().unwrap();
+        assert_eq!(ends[0]["end"], "10:30", "AC-2 starts 30 min after");
+        let at = |t: &str| ends.iter().find(|x| x["end"] == t).unwrap().clone();
+        let four = at("14:00");
+        assert_eq!((four["hours"].as_f64(), four["total"].as_i64(), four["downpayment"].as_i64(), four["free"].as_bool()),
+                   (Some(4.0), Some(1240), Some(500), Some(true)), "AC-2 priced like a real booking");
+        assert_eq!(at("15:00")["free"], true, "ending as the next one starts is fine");
+        assert_eq!(at("15:30")["free"], false, "AC-3");
+        assert_eq!(at("21:00")["free"], false, "AC-3 every later end stays taken");
+    }
+
+    #[test]
+    fn planner_frees_the_booking_being_edited() {
+        let c = conn();
+        let b = op_create(&c, NOW, input("10:00", "12:00", 2)).unwrap();
+        let plan = op_plan(&c, "2026-12-01", Some("10:00"), 2, Some(&s(&b, "id"))).unwrap();
+        let starts = plan["starts"].as_array().unwrap();
+        assert_eq!(starts.iter().find(|x| x["time"] == "10:30").unwrap()["free"], true, "AC-4");
+        assert!(plan["ends"].as_array().unwrap().iter().all(|e| e["free"] == true), "AC-4");
+    }
+
+    #[test]
+    fn planner_checks_persons() {
+        let c = conn();
+        for bad in [0, 11] {
+            let err = op_plan(&c, "2026-12-01", Some("10:00"), bad, None).unwrap_err().to_string();
+            assert!(err.contains("between 1 and 10"), "AC-5 {err}");
+        }
+    }
+
+    #[test]
+    fn rates_saved_by_older_versions_still_load() {
+        let old = json!({
+            "tiers": [{ "minHours": 3, "maxHours": 5, "price": 1000, "includedPax": 6, "extraPerPax": 120 }],
+            "maxPax": 10, "extensionPerHour": 300, "downpaymentPct": 50, "refundPct": 25
+        });
+        let rates: RoomRates = serde_json::from_value(old).unwrap();
+        assert_eq!(rates.downpayment_default, 500);
+        assert_eq!(rates.downpayment_mode, DownpaymentMode::Flat, "AC-8");
+    }
+
+    #[test]
+    fn percent_default_is_a_share_of_the_room_total() {
+        let rates = RoomRates { downpayment_mode: DownpaymentMode::Percent, downpayment_pct: 30, ..RoomRates::default() };
+        assert_eq!(price(&rates, 4.0, 8).unwrap().downpayment, 372, "30% of 1240");
+        assert_eq!(price(&rates, 3.0, 2).unwrap().downpayment, 300);
+    }
+
+    #[test]
+    fn owner_switches_the_default_in_settings() {
+        let c = conn();
+        let mut rates = serde_json::to_value(RoomRates::default()).unwrap();
+        rates["downpaymentMode"] = json!("percent");
+        rates["downpaymentPct"] = json!(30);
+        crate::commands::op_save_settings(&c, &json!({ "roomRates": rates })).unwrap();
+        assert_eq!(op_quote(&c, &input("10:00", "14:00", 8)).unwrap()["downpayment"], 372);
+        rates["downpaymentMode"] = json!("flat");
+        rates["downpaymentDefault"] = json!(800);
+        crate::commands::op_save_settings(&c, &json!({ "roomRates": rates })).unwrap();
+        assert_eq!(op_quote(&c, &input("10:00", "14:00", 8)).unwrap()["downpayment"], 800);
+    }
+
+    #[test]
     fn cancel_refunds_a_quarter_of_the_total() {
         let c = conn();
         let b = op_create(&c, NOW, input("10:00", "14:00", 8)).unwrap();
         let id = s(&b, "id");
-        op_pay_downpayment(&c, NOW, &id, cash(620), "Ana").unwrap();
+        op_pay_downpayment(&c, NOW, &id, Some(620), cash(620), "Ana").unwrap();
         assert_eq!(i(&op_list(&c, "2026-12-01", "2026-12-01").unwrap()["bookings"][0], "refundIfCancelled"), 310);
         let out = op_cancel(&c, NOW, &id, "Ben").unwrap();
         assert_eq!((out["refund"].as_i64(), out["booking"]["status"].as_str()), (Some(310), Some("cancelled")));
@@ -577,7 +858,7 @@ mod tests {
         edit.customer_name = "Ana B".into();
         let b = op_update(&c, &id, edit).unwrap();
         assert_eq!((i(&b, "total"), s(&b, "customerName")), (1500 + 3 * 180, "Ana B".to_string()));
-        op_pay_downpayment(&c, NOW, &id, cash(i(&b, "downpayment")), "Ana").unwrap();
+        op_pay_downpayment(&c, NOW, &id, None, cash(i(&b, "downpayment")), "Ana").unwrap();
         op_start(&c, &id).unwrap();
         assert!(op_update(&c, &id, input("10:00", "13:00", 2)).is_err());
     }

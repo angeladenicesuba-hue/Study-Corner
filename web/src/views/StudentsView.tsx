@@ -18,6 +18,7 @@ import { Customer, PlanSub } from '@shared/types';
 import { isPlanActiveOnDate, manilaToday } from '@shared/billing';
 import { api, SheetStatus, StudentHit } from '../api';
 import { ConfirmDialog, ConfirmRequest } from '../components/ConfirmDialog';
+import { offerUndo } from '../intent';
 
 export function useStudentSearch(
   query: string,
@@ -318,7 +319,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       message: (
         <>
           They are removed from this list and from the sheet on next sync. Their past visits, plans and
-          receipts stay in the Ledger. This cannot be undone here.
+          receipts stay in the Ledger. You can undo for a few seconds.
         </>
       ),
       confirmLabel: 'Delete student',
@@ -326,6 +327,18 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         await api.deleteStudent(c.id);
         setDeletedIds((prev) => new Set(prev).add(c.id));
         onRefresh();
+        offerUndo({
+          message: `${c.name} deleted.`,
+          undo: async () => {
+            await api.restoreDeleted('student', c.id);
+            setDeletedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(c.id);
+              return next;
+            });
+            onRefresh();
+          },
+        });
       },
     });
 
@@ -495,7 +508,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 <span>
                   The <strong className="font-bold">onFormSubmit</strong> trigger is not active yet. Open Sheet Settings and click{' '}
-                  <strong className="font-bold">Setup Tabs &amp; Trigger</strong> so new responses get automatic Student Numbers.
+                  <strong className="font-bold">Study Corner &gt; Set up Study Corner</strong> so new responses get automatic Student Numbers.
                 </span>
               </div>
             )}

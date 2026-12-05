@@ -206,13 +206,22 @@ fn fill_for(form: &Record, student: &Record) -> Record {
         .collect()
 }
 
+/// Could be one person: similar names, a blank name, or a short form of the first name (Ben, Benjamin).
+fn same_person_name(a: &str, b: &str) -> bool {
+    let first = |s: &str| tokens(s).into_iter().next().unwrap_or_default();
+    let (fa, fb) = (first(a), first(b));
+    fa.is_empty() || fb.is_empty() || name_similar(a, b) || fa.starts_with(&fb) || fb.starts_with(&fa)
+}
+
 /// Matches one form row against students. Callers import rows in order and add each new
 /// student to `students`, so a person who submits the form twice is matched to their first row.
+/// A shared email, mobile or card links only when the names fit: friends often give one phone number.
 pub fn match_row(form: &Record, students: &[Record]) -> Match {
     let form_keys = keys(form);
+    let name = get(form, "fullName");
     for (k, key) in form_keys.iter().enumerate() {
         let Some(key) = key else { continue };
-        if let Some(s) = students.iter().find(|s| keys(s)[k].as_ref() == Some(key)) {
+        if let Some(s) = students.iter().find(|s| keys(s)[k].as_ref() == Some(key) && same_person_name(name, get(s, "fullName"))) {
             return Match::Link { student_id: get(s, "id").to_string(), fill: fill_for(form, s) };
         }
     }

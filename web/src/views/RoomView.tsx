@@ -1,17 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Minus, Plus, Save, X } from 'lucide-react';
 import {
   AppSettings,
   RoomBooking,
   RoomBookingInput,
-  RoomQuote,
   RoomRates,
   RoomStatus,
   SaleLine,
   SaleRecord,
 } from '@shared/types';
 import { formatPeso, manilaToday } from '@shared/billing';
+import { bookLabel, bookingSteps, downpaymentField, endChoices, lengthLabel, pickEnd, pickStart, RoomPlan, startGroups } from '@shared/roomSteps';
 import { api, RoomHours, RoomSaleResult } from '../api';
+import { useIntent } from '../intent';
 import { PaymentModal } from '../components/PaymentModal';
 
 const HOUR_PX = 56;
@@ -26,7 +27,7 @@ const STATUS_LABEL: Record<RoomStatus, string> = {
 };
 
 const STATUS_BLOCK: Record<RoomStatus, string> = {
-  pending: 'border-dashed border-slate-300 bg-slate-100 text-slate-600',
+  pending: 'border-dashed border-amber-400 bg-amber-50 text-amber-950',
   reserved: 'border-blue-300 bg-blue-100 text-blue-950',
   in_use: 'border-emerald-400 bg-emerald-100 text-emerald-950',
   done: 'border-slate-200 bg-slate-200 text-slate-700',
@@ -34,7 +35,7 @@ const STATUS_BLOCK: Record<RoomStatus, string> = {
 };
 
 const STATUS_BADGE: Record<RoomStatus, string> = {
-  pending: 'bg-slate-100 text-slate-700',
+  pending: 'bg-amber-100 text-amber-900',
   reserved: 'bg-blue-100 text-blue-900',
   in_use: 'bg-emerald-100 text-emerald-900',
   done: 'bg-slate-200 text-slate-800',
@@ -70,19 +71,6 @@ function clock(hhmm: string): string {
 const timeOf = (iso: string) => iso.slice(11, 16);
 const minutesOf = (iso: string) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
 
-function timeOptions(open: number, close: number): string[] {
-  const out: string[] = [];
-  for (let m = Math.round(open * 60); m <= Math.round(close * 60); m += 30) {
-    out.push(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
-  }
-  return out;
-}
-
-const addMinutes = (hhmm: string, mins: number) => {
-  const m = Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) + mins;
-  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-};
-
 const field = 'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
 const labelCls = 'block text-xs font-semibold text-slate-700';
 const primaryBtn =
@@ -90,36 +78,49 @@ const primaryBtn =
 const secondaryBtn =
   'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50';
 
-const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }> = ({
+const Sheet: React.FC<{ title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }> = ({
   title,
   subtitle,
   onClose,
   children,
-}) => (
+  footer,
+}) => {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  return (
   <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-3">
     <div
       role="dialog"
       aria-label={title}
-      className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+      className="sc-sheet flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl md:max-w-xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="truncate text-lg font-bold text-slate-900">{title}</h2>
+          <h2 className="line-clamp-2 break-words text-lg font-bold leading-snug text-slate-900">{title}</h2>
           {subtitle && <p className="text-xs text-slate-600">{subtitle}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          className="-mr-1.5 shrink-0 rounded-lg p-2.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
-      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 tabular-nums">{children}</div>
+      <div className={`min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-5 pt-4 tabular-nums ${footer ? 'pb-4' : 'pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4'}`}>{children}</div>
+      {footer && (
+        <div className="border-t border-slate-200 bg-white px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(45,22,6,0.06)] sm:pb-3">
+          {footer}
+        </div>
+      )}
     </div>
   </div>
-);
+  );
+};
 
 const ErrorLine: React.FC<{ text: string }> = ({ text }) =>
   text ? (
@@ -146,33 +147,67 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
   const [start, setStart] = useState(editing ? timeOf(editing.startAt) : initial.start ?? '');
   const [end, setEnd] = useState(editing ? timeOf(editing.endAt) : '');
   const [pax, setPax] = useState(editing?.pax ?? 4);
-  const [hours, setHours] = useState<{ open: number; close: number } | null>(null);
-  const [quote, setQuote] = useState<RoomQuote | null>(null);
-  const [quoteError, setQuoteError] = useState('');
+  const [halfHours, setHalfHours] = useState(false);
+  const [plan, setPlan] = useState<RoomPlan | null>(null);
+  const [planError, setPlanError] = useState('');
+  const [startNote, setStartNote] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [typedDown, setTypedDown] = useState<string | null>(editing ? String(editing.downpayment) : null);
+  const revealEnd = useRef(false);
+  const endSection = useRef<HTMLElement>(null);
 
+  // One Rust call per change: the day's free starts and bookings, and every end for this start with its price.
   useEffect(() => {
     let live = true;
-    api.listRoomBookings(date, date).then(
-      (r) => live && setHours(r.hours[date] ?? null),
-      () => {},
+    api.planRoom(date, start || undefined, pax, editing?.id).then(
+      (p) => {
+        if (!live) return;
+        setPlanError('');
+        if (start && !pickStart(p.starts, start)) {
+          // Never move a booking on its own: say why the time cleared and let staff choose.
+          setStartNote(`${clock(start)} is not free on this day. Pick another start.`);
+          return setStart('');
+        }
+        setPlan(p);
+        setEnd((e) => pickEnd(p.ends, e));
+      },
+      (e) => {
+        if (!live) return;
+        if (start) {
+          setStartNote(`${clock(start)} is outside this day's hours. Pick another start.`);
+          return setStart('');
+        }
+        setPlan(null);
+        setPlanError(e.message);
+      },
     );
     return () => {
       live = false;
     };
-  }, [date]);
+  }, [date, start, pax, editing?.id]);
 
-  const options = useMemo(() => (hours ? timeOptions(hours.open, hours.close) : []), [hours]);
-
+  const ends = start ? plan?.ends ?? [] : [];
+  const chosen = ends.find((e) => e.end === end && e.free);
+  const choices = endChoices(ends, halfHours);
   useEffect(() => {
-    if (!options.length) return;
-    const first = options[0];
-    const s = options.slice(0, -1).includes(start) ? start : first;
-    const e = options.includes(end) && end > s ? end : options.find((o) => o >= addMinutes(s, 180)) ?? options[options.length - 1];
-    if (s !== start) setStart(s);
-    if (e !== end) setEnd(e);
-  }, [options, start, end]);
+    // An edited booking that ends on a half hour shows half hours so its end stays visible.
+    if (end && ends.some((e) => e.end === end && e.free) && !choices.some((c) => c.end === end)) setHalfHours(true);
+  }, [end, ends, choices]);
+  useEffect(() => {
+    // After a start is tapped and its end times arrive, bring "Until" up, scrolling only the sheet.
+    const section = endSection.current;
+    const body = section?.closest('.overflow-y-auto');
+    if (!revealEnd.current || !section || !body || !ends.length) return;
+    revealEnd.current = false;
+    const gap = section.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    if (gap > body.clientHeight * 0.5) body.scrollBy({ top: gap - 16, behavior: 'smooth' });
+  }, [ends]);
+  const down = downpaymentField(typedDown, chosen?.downpayment, chosen?.total);
+  // A reserved booking's downpayment was already taken; editing moves the slot, not the money.
+  const paidAlready = editing?.status === 'reserved';
+  const nextTaken = ends.find((e) => !e.free);
+  const groups = plan ? startGroups(plan.starts) : [];
 
   const input: RoomBookingInput = {
     id: editing?.id,
@@ -182,30 +217,12 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
     startAt: `${date}T${start}`,
     endAt: `${date}T${end}`,
     notes,
+    downpayment: paidAlready ? undefined : down.amount ?? undefined,
   };
 
-  useEffect(() => {
-    if (!start || !end) return;
-    let live = true;
-    api.quoteRoomBooking({ id: editing?.id, customerName: '', pax, startAt: `${date}T${start}`, endAt: `${date}T${end}` }).then(
-      (q) => {
-        if (!live) return;
-        setQuote(q);
-        setQuoteError('');
-      },
-      (e) => {
-        if (!live) return;
-        setQuote(null);
-        setQuoteError(e.message);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [date, start, end, pax, editing?.id]);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!canSave) return;
     setError('');
     setSaving(true);
     try {
@@ -217,15 +234,56 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
     }
   };
 
-  const endOptions = options.filter((o) => o > start);
+  const canSave = !saving && Boolean(chosen) && Boolean(name.trim()) && (paidAlready || down.amount !== null);
+  const label = saving ? 'Saving...' : bookLabel({ name, start, end: chosen ? end : '', editing: Boolean(editing) });
+  const chip = (selected: boolean) =>
+    `whitespace-nowrap rounded-xl border px-2 py-2.5 text-sm font-bold tabular-nums transition ${
+      selected
+        ? 'border-blue-600 bg-blue-600 text-white shadow-[0_2px_6px_rgba(139,58,0,0.3)]'
+        : 'border-slate-300 bg-white text-slate-800 hover:border-blue-600 hover:bg-blue-50'
+    }`;
+  const sectionTitle = 'text-sm font-bold text-slate-900';
+
+  const footer = (
+    <div className="space-y-3">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-slate-600">
+            {chosen
+              ? `${clock(start)} to ${clock(end)} · ${lengthLabel(chosen.hours)} · ${pax} ${pax === 1 ? 'person' : 'persons'}`
+              : planError || (start ? `From ${clock(start)}. Pick when it ends.` : 'Pick a start time.')}
+          </p>
+          {chosen && <p className="text-2xl font-extrabold text-blue-700">{formatPeso(chosen.total)}</p>}
+        </div>
+        {chosen && !paidAlready && down.amount !== null && (
+          <p className="shrink-0 text-right text-xs text-slate-600">
+            Downpayment
+            <span className="block text-base font-bold text-slate-900">{formatPeso(down.amount)}</span>
+          </p>
+        )}
+      </div>
+      <ErrorLine text={error} />
+      <div className="flex gap-2">
+        <button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button>
+        <button type="button" onClick={() => submit()} disabled={!canSave} className={`${primaryBtn} flex-1 py-3 text-sm`}>
+          {label}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
-    <Sheet title={editing ? 'Edit booking' : 'New booking'} subtitle="Meeting Room" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
+    <Sheet
+      title={editing ? `Edit ${editing.customerName}` : 'New booking'}
+      subtitle={`Meeting Room · ${dayLabel(date)}`}
+      onClose={onClose}
+      footer={footer}
+    >
+      <form onSubmit={submit} className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="room-name" className={labelCls}>Customer name</label>
-            <input id="room-name" value={name} onChange={(e) => setName(e.target.value)} required className={field} />
+            <input id="room-name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" className={field} />
           </div>
           <div>
             <label htmlFor="room-contact" className={labelCls}>Mobile (optional)</label>
@@ -233,83 +291,154 @@ const BookingForm: React.FC<FormProps> = ({ rates, initial, onClose, onSaved }) 
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div className="col-span-3 sm:col-span-1">
-            <label htmlFor="room-date" className={labelCls}>Date</label>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[10rem] flex-1">
+            <label htmlFor="room-date" className={labelCls}>Day</label>
             <input id="room-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} />
           </div>
-          <div className="col-span-3 grid grid-cols-2 gap-3 sm:col-span-2">
-            <div>
-              <label htmlFor="room-start" className={labelCls}>Start</label>
-              <select id="room-start" value={start} onChange={(e) => setStart(e.target.value)} className={field}>
-                {options.slice(0, -1).map((o) => (
-                  <option key={o} value={o}>{clock(o)}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="room-end" className={labelCls}>End</label>
-              <select id="room-end" value={end} onChange={(e) => setEnd(e.target.value)} className={field}>
-                {endOptions.map((o) => (
-                  <option key={o} value={o}>{clock(o)}</option>
-                ))}
-              </select>
+          <div>
+            <span id="room-pax-label" className={labelCls}>Persons (up to {rates.maxPax})</span>
+            <div role="group" aria-labelledby="room-pax-label" className="mt-1 inline-flex items-center rounded-xl border border-slate-300 bg-white">
+              <button type="button" aria-label="Fewer persons" disabled={pax <= 1} onClick={() => setPax(pax - 1)} className="rounded-l-xl p-3 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                <Minus className="h-4 w-4" />
+              </button>
+              <span aria-live="polite" className="w-10 text-center text-base font-bold text-slate-900">{pax}</span>
+              <button type="button" aria-label="More persons" disabled={pax >= rates.maxPax} onClick={() => setPax(pax + 1)} className="rounded-r-xl p-3 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                <Plus className="h-4 w-4" />
+              </button>
             </div>
           </div>
         </div>
 
-        <div>
-          <span className={labelCls}>Persons (max {rates.maxPax})</span>
-          <div className="mt-1 inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white p-1">
-            <button type="button" aria-label="Fewer persons" disabled={pax <= 1} onClick={() => setPax(pax - 1)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
-              <Minus className="h-4 w-4" />
-            </button>
-            <span aria-live="polite" className="w-10 text-center text-base font-bold text-slate-900">{pax}</span>
-            <button type="button" aria-label="More persons" disabled={pax >= rates.maxPax} onClick={() => setPax(pax + 1)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40">
-              <Plus className="h-4 w-4" />
-            </button>
+        <section aria-labelledby="room-start-title" className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h3 id="room-start-title" className={sectionTitle}>Start</h3>
+            {editing && (
+              <p className="text-xs text-slate-600">
+                Was {clock(timeOf(editing.startAt))} to {clock(timeOf(editing.endAt))} · {formatPeso(editing.total)}
+              </p>
+            )}
           </div>
-        </div>
+          {plan && plan.busy.length > 0 && (
+            <ul className="space-y-1 text-xs text-slate-600">
+              {plan.busy.map((b) => (
+                <li key={b.start} className="break-words">
+                  <span className="font-semibold text-slate-700">Booked {clock(b.start)} to {clock(b.end)}</span> · {b.customerName}
+                </li>
+              ))}
+            </ul>
+          )}
+          {startNote && <p role="status" className="text-xs font-semibold text-amber-800">{startNote}</p>}
+          {!plan && !planError && <p className="text-sm text-slate-600">Checking the room...</p>}
+          {plan && groups.length === 0 && <p className="text-sm font-semibold text-red-800">The room is fully booked this day. Pick another day.</p>}
+          {groups.map((g) => (
+            <div key={g.label}>
+              <p className="mb-1.5 text-xs font-semibold text-slate-600">{g.label}</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {g.times.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={t === start}
+                    onClick={() => {
+                      setStartNote('');
+                      setStart(t);
+                      revealEnd.current = true;
+                    }}
+                    className={chip(t === start)}
+                  >
+                    {clock(t)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {start && (
+          <section ref={endSection} aria-labelledby="room-end-title" className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h3 id="room-end-title" className={sectionTitle}>Until</h3>
+              <button type="button" className="text-xs font-semibold text-blue-800 underline" onClick={() => setHalfHours(!halfHours)}>
+                {halfHours ? 'Whole hours only' : 'Show half hours'}
+              </button>
+            </div>
+            {choices.length === 0 ? (
+              <p className="text-sm text-slate-600">No free time after {clock(start)}. Pick an earlier start.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
+                {choices.map((c) => {
+                  const selected = c.end === end;
+                  return (
+                    <button
+                      key={c.end}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={`Until ${clock(c.end)}, ${lengthLabel(c.hours)}, ${formatPeso(c.total)}`}
+                      onClick={() => setEnd(c.end)}
+                      className={`${chip(selected)} flex flex-col items-center gap-0.5`}
+                    >
+                      <span>{clock(c.end)}</span>
+                      <span className={`text-xs font-semibold ${selected ? 'text-white/85' : 'text-slate-600'}`}>
+                        {lengthLabel(c.hours)}
+                        {c.showPrice ? ` · ${formatPeso(c.total)}` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {nextTaken && choices.length > 0 && (
+              <p className="text-xs text-slate-600">The room is booked again from {clock(ends.filter((e) => e.free).at(-1)!.end)}.</p>
+            )}
+          </section>
+        )}
+
+        {chosen && (
+          paidAlready ? (
+            <div className="flex justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
+              <span>Downpayment paid</span>
+              <span className="font-bold text-slate-900">{formatPeso(editing.paid)}</span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
+              <div className="min-w-0">
+                <label htmlFor="room-down" className="text-sm font-bold text-slate-900">Downpayment to reserve</label>
+                <p id="room-down-note" className="text-xs text-slate-600">
+                  {down.error && <span className="mr-1.5 font-semibold text-red-800">{down.error}.</span>}
+                  {typedDown === null ? (
+                    'Suggested from Room rates. Type any amount.'
+                  ) : (
+                    <button type="button" className="font-semibold text-blue-800 underline" onClick={() => setTypedDown(null)}>
+                      Use suggested {formatPeso(chosen.downpayment)}
+                    </button>
+                  )}
+                </p>
+              </div>
+              <div className="relative w-32 shrink-0">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base font-bold text-slate-500">₱</span>
+                <input
+                  id="room-down"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={chosen.total}
+                  value={down.value}
+                  onChange={(e) => setTypedDown(e.target.value)}
+                  aria-invalid={Boolean(down.error)}
+                  aria-describedby="room-down-note"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-7 pr-3 text-right text-lg font-extrabold text-blue-700"
+                />
+              </div>
+            </div>
+          )
+        )}
 
         <div>
           <label htmlFor="room-notes" className={labelCls}>Notes (optional)</label>
-          <input id="room-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={field} />
+          <input id="room-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Projector, extra chairs, birthday cake..." className={field} />
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-          {quote ? (
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-slate-700">
-                <span>{quote.hours} h at the {quote.tierMinHours}-{quote.tierMaxHours} h rate</span>
-                <span className="font-semibold text-slate-900">{formatPeso(quote.base)}</span>
-              </div>
-              {quote.extraPax > 0 && (
-                <div className="flex justify-between text-slate-700">
-                  <span>{quote.extraPax} extra person{quote.extraPax > 1 ? 's' : ''} (over {quote.includedPax})</span>
-                  <span className="font-semibold text-slate-900">{formatPeso(quote.extraPaxCharge)}</span>
-                </div>
-              )}
-              <div className="flex items-baseline justify-between border-t border-slate-200 pt-2">
-                <span className="font-bold text-slate-800">Total</span>
-                <span className="text-xl font-extrabold text-blue-700">{formatPeso(quote.total)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-slate-700">
-                <span>Downpayment ({rates.downpaymentPct}%) to reserve</span>
-                <span className="font-bold text-slate-900">{formatPeso(quote.downpayment)}</span>
-              </div>
-            </div>
-          ) : (
-            <p className={quoteError ? 'font-semibold text-red-800' : 'text-slate-600'}>{quoteError || 'Pick a time to see the price.'}</p>
-          )}
-        </div>
-
-        <ErrorLine text={error} />
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button>
-          <button type="submit" disabled={saving || !quote || !name.trim()} className={primaryBtn}>
-            {saving ? 'Saving...' : editing ? 'Save changes' : 'Create booking'}
-          </button>
-        </div>
+        <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Sheet>
   );
@@ -335,7 +464,11 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
+  const [down, setDown] = useState(String(b.downpayment));
+  const downAmount = Math.floor(Number(down));
+  const downOk = Number.isFinite(downAmount) && downAmount >= 1 && downAmount <= b.total;
   const open = b.status === 'pending' || b.status === 'reserved' || b.status === 'in_use';
+  const steps = bookingSteps(b);
 
   const run = async (fn: () => Promise<RoomBooking>) => {
     setError('');
@@ -380,6 +513,28 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
           {b.notes && <span className="text-xs text-slate-600">{b.notes}</span>}
         </div>
 
+        {steps && (
+          <ol className="grid grid-cols-4 gap-2" aria-label="Booking steps">
+            {steps.map((s, i) => (
+              <li key={s.label} aria-current={s.state === 'current' ? 'step' : undefined} className="min-w-0 space-y-1">
+                {s.state === 'done' ? (
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden />
+                ) : (
+                  <span
+                    className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
+                      s.state === 'current' ? 'bg-blue-700 text-white' : 'border border-slate-300 text-slate-500'
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
+                )}
+                <p className={`text-xs font-bold leading-tight ${s.state === 'todo' ? 'text-slate-500' : 'text-slate-900'}`}>{s.label}</p>
+                <p className={`text-[11px] leading-snug ${s.state === 'current' ? 'font-semibold text-blue-800' : 'text-slate-600'}`}>{s.detail}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+
         <div className="space-y-1.5 text-sm">
           <div className="flex justify-between text-slate-700">
             <span>Room</span>
@@ -418,12 +573,29 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
             <span>Paid</span>
             <span className="font-semibold text-slate-900">{formatPeso(b.paid)}</span>
           </div>
-          {open && (
+          {open && b.status !== 'pending' && (
             <div className="flex items-baseline justify-between">
-              <span className="font-bold text-slate-800">{b.status === 'pending' ? 'Downpayment due' : 'Balance'}</span>
-              <span className="text-xl font-extrabold text-blue-700">
-                {formatPeso(b.status === 'pending' ? b.downpayment : b.balance)}
-              </span>
+              <span className="font-bold text-slate-800">Balance</span>
+              <span className="text-xl font-extrabold text-blue-700">{formatPeso(b.balance)}</span>
+            </div>
+          )}
+          {b.status === 'pending' && (
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <label htmlFor="down-amount" className="font-bold text-slate-800">Downpayment now</label>
+                <p className="text-xs text-slate-600">Any amount up to {formatPeso(b.total)}. The rest is paid at checkout.</p>
+              </div>
+              <input
+                id="down-amount"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={b.total}
+                value={down}
+                onChange={(e) => setDown(e.target.value)}
+                aria-invalid={!downOk}
+                className="w-32 rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-xl font-extrabold tabular-nums text-blue-700"
+              />
             </div>
           )}
         </div>
@@ -486,8 +658,8 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
                 </button>
               )}
               {b.status === 'pending' && (
-                <button type="button" className={primaryBtn} onClick={() => setPaying('down')}>
-                  <CheckCircle2 className="h-4 w-4" /> Take downpayment {formatPeso(b.downpayment)}
+                <button type="button" disabled={!downOk} className={primaryBtn} onClick={() => setPaying('down')}>
+                  <CheckCircle2 className="h-4 w-4" /> Take downpayment {downOk ? formatPeso(downAmount) : ''}
                 </button>
               )}
               {b.status === 'reserved' && (
@@ -510,10 +682,10 @@ const Detail: React.FC<DetailProps> = ({ booking: b, rates, settings, staffName,
           title="Meeting Room downpayment"
           customerName={b.customerName}
           isMember={false}
-          lines={[{ type: 'room', item: 'Meeting Room downpayment', qty: 1, unitPrice: b.downpayment, amount: b.downpayment }]}
+          lines={[{ type: 'room', item: 'Meeting Room downpayment', qty: 1, unitPrice: downAmount, amount: downAmount }]}
           qrPhImageUrl={settings.qrPhImageUrl}
           onCancel={() => setPaying(null)}
-          onConfirm={async (payments) => settle(await api.payRoomDownpayment(b.id, payments, staffName))}
+          onConfirm={async (payments) => settle(await api.payRoomDownpayment(b.id, downAmount, payments, staffName))}
         />
       )}
       {paying === 'checkout' && (
@@ -547,6 +719,10 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
   const [loadError, setLoadError] = useState('');
   const [form, setForm] = useState<FormProps['initial'] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useIntent('newBooking', () => {
+    setSelectedId(null);
+    setForm({ date });
+  });
   const weekStart = weekStartOf(date);
   const rates = settings.roomRates;
 
@@ -587,7 +763,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
       </div>
 
       <div className="flex items-center gap-1.5">
-        <button type="button" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))} className="rounded-xl border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-100">
+        <button type="button" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-700 hover:bg-slate-100">
           <ChevronLeft className="h-4 w-4" />
         </button>
         <div className="grid min-w-0 flex-1 grid-cols-7 gap-1">
@@ -613,7 +789,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
             );
           })}
         </div>
-        <button type="button" aria-label="Next week" onClick={() => setDate(addDays(date, 7))} className="rounded-xl border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-100">
+        <button type="button" aria-label="Next week" onClick={() => setDate(addDays(date, 7))} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-700 hover:bg-slate-100">
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>
@@ -659,10 +835,10 @@ export const RoomView: React.FC<RoomViewProps> = ({ settings, staffName, onSaleC
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedId(b.id)}
-                    className={`pointer-events-auto absolute inset-x-0 overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
+                    className={`pointer-events-auto absolute inset-x-0 flex min-h-0 flex-col justify-start overflow-hidden rounded-lg border px-2.5 py-1 text-left text-xs shadow-[0_1px_2px_rgba(45,22,6,0.06)] ${STATUS_BLOCK[b.status]}`}
                     style={{ top: top + 1, height: height - 2 }}
                   >
-                    <span className="block truncate font-bold">
+                    <span className={`block break-words font-bold ${height >= 80 ? 'line-clamp-2' : 'truncate'}`}>
                       {b.customerName} · {b.pax} pax
                     </span>
                     {height >= 44 && (
@@ -779,7 +955,6 @@ export const RoomRatesCard: React.FC<{ settings: AppSettings; onSaved: () => voi
           [
             ['maxPax', 'Max persons'],
             ['extensionPerHour', 'Extension / hour (₱)'],
-            ['downpaymentPct', 'Downpayment (%)'],
             ['refundPct', 'Cancel refund (%)'],
           ] as const
         ).map(([key, text]) => (
@@ -789,6 +964,46 @@ export const RoomRatesCard: React.FC<{ settings: AppSettings; onSaved: () => voi
           </div>
         ))}
       </div>
+      <fieldset className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <legend className="px-1 text-sm font-bold text-slate-900">Suggested downpayment</legend>
+        <p className="text-xs text-slate-600">Filled in on every new booking. Staff can still type any amount up to the room total.</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div role="radiogroup" aria-label="Downpayment type" className="inline-flex rounded-xl border border-slate-300 bg-white p-1">
+            {(
+              [
+                ['flat', 'Fixed ₱'],
+                ['percent', '% of total'],
+              ] as const
+            ).map(([mode, text]) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={rates.downpaymentMode === mode}
+                onClick={() => setRates({ ...rates, downpaymentMode: mode })}
+                className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                  rates.downpaymentMode === mode ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {rates.downpaymentMode === 'percent' ? (
+            <div className="w-28">
+              <label htmlFor="room-downpaymentPct" className={labelCls}>Percent</label>
+              <input id="room-downpaymentPct" type="number" min={1} max={100} value={rates.downpaymentPct}
+                onChange={(e) => setRates({ ...rates, downpaymentPct: num(e.target.value) })} className={field} />
+            </div>
+          ) : (
+            <div className="w-32">
+              <label htmlFor="room-downpaymentDefault" className={labelCls}>Amount (₱)</label>
+              <input id="room-downpaymentDefault" type="number" min={1} value={rates.downpaymentDefault}
+                onChange={(e) => setRates({ ...rates, downpaymentDefault: num(e.target.value) })} className={field} />
+            </div>
+          )}
+        </div>
+      </fieldset>
       {note && <p role="status" className="text-xs font-semibold text-slate-700">{note}</p>}
     </form>
   );

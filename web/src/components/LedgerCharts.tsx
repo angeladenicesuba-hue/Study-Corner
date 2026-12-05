@@ -262,8 +262,8 @@ export const LedgerCharts: React.FC<LedgerChartsProps> = ({ data }) => {
 
             {/* X-Axis Labels */}
             <div className="mt-1.5 flex items-center gap-1 sm:gap-1.5 text-[10px] font-medium text-slate-500 tabular-nums">
-              {buckets.map((b) => (
-                <div key={b.key} className="flex-1 text-center truncate">
+              {buckets.map((b, i) => (
+                <div key={b.key} className={`flex-1 whitespace-nowrap text-center ${i % 2 ? 'invisible sm:visible' : ''}`}>
                   {b.shortLabel}
                 </div>
               ))}

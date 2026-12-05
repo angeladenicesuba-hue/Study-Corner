@@ -1,51 +1,63 @@
 # Study Corner sheet setup
 
-One-time setup, about 10 minutes. You need the Google account that owns the shop's Google Sheet. Keep the Sheet private: do not share it with "Anyone with the link" — share it only with people who should see customer data.
+One-time setup, about 5 minutes. You need the Google account that owns the shop's Google Sheet. Keep the Sheet private: do not share it with "Anyone with the link". Share it only with people who should see customer data.
 
-## 1. Install the script
+The app walks you through the same steps in **Settings > Sheet**.
 
-1. Open your Google Sheet (either an existing Sheet with your Registration Form, or a brand-new blank Sheet).
-2. Click **Extensions > Apps Script**. A new tab opens with a file called `Code.gs`.
-3. Delete everything in `Code.gs`, then paste the whole contents of `apps-script/Code.gs` from this repo. Click the disk icon to **Save**.
-4. Set the secret token:
-   1. Click the gear icon (**Project Settings**) on the left.
-   2. Scroll to **Script Properties** and click **Add script property**.
-   3. Property: `SYNC_TOKEN`. Value: a long random password (at least 24 characters, letters and numbers). Click **Save script properties**.
-   4. Keep a copy of the token somewhere safe. You will enter it into the app once. Anyone who has the token can read and write your data, so never post it in chat, email, or a screenshot.
+## 1. Paste the script
 
-## 2. Choose your setup path
+1. Open your Google Sheet: the one your Registration Form already saves to, or a brand-new blank Sheet.
+2. Click **Extensions > Apps Script**. A tab opens with a file called `Code.gs`.
+3. Delete everything in `Code.gs`, paste the whole of `apps-script/Code.gs` (the app's **Copy script** button copies it), and click the disk icon to **Save**.
 
-Reload the Google Sheet tab so the **Study Corner** menu appears in the top toolbar, then follow **A** or **B**:
-
-### Option A: Existing Sheet + Google Form
-
-- The script auto-detects localized and renamed Form tabs (such as `Form Responses 1` or `Mga Tugon sa Form 1`).
-- In the Google Sheet menu, click **Study Corner > Setup Tabs & Trigger (Keep Existing Form)** and approve the permission prompt (**Advanced > Go to project (unsafe) > Allow**). This creates the app tabs (`Students`, `Visits`, `Sales`, etc.), ensures a `Student No.` column, and installs the `onFormSubmit` trigger automatically.
-- **Skip older responses (cutover start row):** To ignore older responses and start importing at a specific row (for example `603`), click **Study Corner > Set Form Start Row**, enter `603`, and click **OK** — or enter `603` when connecting inside the Study Corner app. All devices will start importing at row `603` and skip rows `2–602`.
-- *(Optional)* If auto-detection ever needs an override, set `FORM_TAB` in Script Properties (or pick the Form tab in the Study Corner app's Sheet settings).
-
-### Option B: Brand-new blank Sheet
-
-1. In the Google Sheet menu, click **Study Corner > Setup New Form & All Tabs** and approve the permission prompt (**Advanced > Go to project (unsafe) > Allow**).
-2. The script automatically creates a 6-field **Study Corner Registration** Google Form (`Full Name`, `Mobile Number`, `Email Address`, `School / Company`, `Suggestions / Improvements`, `Member Card No.`), links it to the Sheet, adds the `Student No.` column, creates all app tabs, and installs the `onFormSubmit` trigger.
-3. Click **Study Corner > Show Connection Info** anytime to view the Form link, detected tab, start row, and trigger status.
-
-## 3. Deploy the web app & connect
+## 2. Publish it
 
 1. In Apps Script, click **Deploy > New deployment**. Click the gear next to "Select type" and choose **Web app**.
-2. Execute as: **Me**. Who has access: **Anyone**. ("Anyone" only means the link can be reached; every request is still rejected without `SYNC_TOKEN`.)
-3. Click **Deploy** and copy the **Web app URL** (ends in `/exec`).
-4. In the Study Corner app, open **Settings > Sheet**, paste the `/exec` URL and `SYNC_TOKEN` (plus optional start row, e.g. `603`), and click **Test & connect**.
+2. Execute as: **Me**. Who has access: **Anyone**. ("Anyone" only means the link can be reached. Every request is refused without the secret token.)
+3. Click **Deploy**.
+
+## 3. Run setup and copy the code
+
+1. Go back to the Sheet tab and reload it. A **Study Corner** menu appears.
+2. Click **Study Corner > Set up Study Corner**. When Google asks, pick your account, click **Advanced > Go to project (unsafe) > Allow**, then click the menu item again.
+3. Setup adds the app tabs (`Students`, `Visits`, `Sales` and so on), the `Student No.` column, the form trigger and a secret token. It makes a **Study Corner Registration** form only when the Sheet has no form yet, so an existing form and its responses are kept.
+4. A box shows your **connection code**. Press **Copy code**. Keep it secret: anyone who has it can read and change the Sheet.
+
+## 4. Connect each device
+
+In the Study Corner app, open **Settings > Sheet**, paste the connection code (and an optional start row, such as `603`, to skip older responses), and press **Test & connect**.
+
+Lost the code? Click **Study Corner > Show connection code** in the Sheet.
+
+## Changing the registration form
+
+Click **Study Corner > Edit registration form**. You can change the theme, colors, header image, descriptions and add questions freely. Keep these questions so the app can read them:
+
+| Keep a question for | Titles the app understands |
+|---|---|
+| Name | Full Name, Name, Student Name, Customer Name |
+| Mobile | Mobile Number, Mobile No., Contact No., Phone Number, Cellphone Number |
+| Email | Email Address, Email |
+| School | School / Company, School, Company, University, Affiliation |
+| Member card | Member Card No., Card No., Membership Card |
+| Suggestions | Suggestions / Improvements, Comments, Feedback, Remarks |
+
+Extra questions stay in the Sheet; the app lists them as ignored columns. To start over with a fresh form, use **Study Corner > Make a new registration form** (the old form keeps its responses but stops feeding the app).
+
+## Other menu items
+
+- **Set form start row**: ignore older responses and import from a row (for example `603`) on every device.
 
 ## Updating an existing script
 
 1. Paste the updated `apps-script/Code.gs` and click **Save**.
-2. **Important:** Reload the Google Sheet and run a menu item once (e.g. **Study Corner > Show Connection Info** or **Setup Tabs & Trigger**) so Google lets you grant any new permissions (such as Forms and Triggers) before redeploying.
-3. In Apps Script, click **Deploy > Manage deployments > pencil icon > Version: New version > Deploy**. The `/exec` link stays the same.
+2. Reload the Sheet and run **Study Corner > Set up Study Corner** once, so Google lets you grant any new permissions.
+3. In Apps Script, click **Deploy > Manage deployments > pencil icon > Version: New version > Deploy**. The link stays the same, so devices stay connected.
 
 ## Notes
 
-- The script creates its app tabs (`Students`, `Visits`, `Sales`, and so on) automatically. Do not rename them. You can add your own columns to the right or reorder existing ones.
-- The detected Form tab (e.g. `Mga Tugon sa Form 1` or `Form Responses 1`) is only read by the app, plus a `Student No.` column stamped on new rows (`>= FORM_START_ROW`).
-- To change the token: edit `SYNC_TOKEN` in Script Properties, then enter the new one on every device.
-- Test against a copy of your Sheet before connecting a live production Sheet for the first time.
+- Do not rename the app tabs. You can add your own columns to the right or reorder existing ones.
+- The Form tab (for example `Mga Tugon sa Form 1` or `Form Responses 1`) is only read by the app, plus a `Student No.` column stamped on new rows.
+- Several people can submit the form at the same moment: each response becomes its own student, even when friends give the same phone number.
+- To change the token: edit `SYNC_TOKEN` in Apps Script **Project Settings > Script Properties**, then connect every device again with the new code.
+- Test against a copy of your Sheet before connecting a live Sheet for the first time.

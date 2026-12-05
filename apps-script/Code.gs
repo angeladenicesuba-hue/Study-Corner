@@ -76,52 +76,98 @@ var TABS = {
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Study Corner')
-    .addItem('Setup New Form & All Tabs', 'menuSetupNewForm')
-    .addItem('Setup Tabs & Trigger (Keep Existing Form)', 'menuSetupTabsAndTrigger')
-    .addItem('Set Form Start Row', 'menuSetFormStartRow')
-    .addItem('Show Connection Info', 'menuShowConnectionInfo')
+    .addItem('Set up Study Corner', 'menuSetup')
+    .addItem('Show connection code', 'menuConnectionCode')
+    .addItem('Edit registration form', 'menuEditForm')
+    .addSeparator()
+    .addItem('Set form start row', 'menuSetFormStartRow')
+    .addItem('Make a new registration form', 'menuSetupNewForm')
     .addToUi();
+}
+
+// One click: app tabs, the Form (only when no Form is linked yet), the form trigger and the token.
+function menuSetup() {
+  var resolved = resolveFormSheet_();
+  setupSheetAndForm({ createForm: !resolved.sheet });
+  ensureToken_();
+  menuConnectionCode();
 }
 
 function menuSetupNewForm() {
   var ui = SpreadsheetApp.getUi();
-  var resolved = resolveFormSheet_();
-  var existingUrl = (PropertiesService.getScriptProperties().getProperty('FORM_URL') || '').trim() ||
-    (resolved.sheet ? resolved.sheet.getFormUrl() : null);
-  var forceNew = false;
-  if (resolved.sheet && existingUrl) {
-    var ans = ui.alert(
-      'Create New Registration Form?',
-      'A form response tab ("' + resolved.name + '") is already linked.\nCreate a brand-new Registration Form and switch to it?',
-      ui.ButtonSet.YES_NO
-    );
-    if (ans !== ui.Button.YES) return;
-    forceNew = true;
-  }
-  var info = setupSheetAndForm({ createForm: true, forceNew: forceNew });
-  ui.alert(
-    'Study Corner Setup Complete',
-    'Form tab: ' + (info.formTab || 'none') +
-    '\nForm URL: ' + (info.formUrl || 'none') +
-    '\nStart row: ' + info.formStartRow +
-    '\nForm trigger: ' + (info.hasFormTrigger ? 'Installed' : 'Not installed') +
-    '\n\nNext: set SYNC_TOKEN in Script Properties (if not set) and deploy as Web App.',
-    ui.ButtonSet.OK
+  var ans = ui.alert(
+    'Make a new registration form?',
+    'The current form keeps its responses but stops feeding the app. Use this only to start over with a fresh form.',
+    ui.ButtonSet.YES_NO
   );
+  if (ans !== ui.Button.YES) return;
+  setupSheetAndForm({ createForm: true, forceNew: true });
+  ensureToken_();
+  menuConnectionCode();
 }
 
-function menuSetupTabsAndTrigger() {
+function ensureToken_() {
+  var props = PropertiesService.getScriptProperties();
+  var token = (props.getProperty('SYNC_TOKEN') || '').trim();
+  if (token) return token;
+  token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  props.setProperty('SYNC_TOKEN', token);
+  return token;
+}
+
+function esc_(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function webAppUrl_() {
+  try {
+    var url = ScriptApp.getService().getUrl() || '';
+    return /\/exec$/.test(url) ? url : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+function menuConnectionCode() {
+  var info = ping_();
+  var token = ensureToken_();
+  var url = webAppUrl_();
+  var trigger = info.hasFormTrigger === true ? 'installed' : info.hasFormTrigger === false ? 'missing (run Set up again)' : 'permission needed';
+  var body = url
+    ? '<p>Copy this code and paste it in the app: <b>Settings &gt; Sheet &gt; Connection code</b>.</p>' +
+      '<textarea id="c" readonly style="width:100%;height:90px;font:13px monospace">' + esc_(url + '#' + token) + '</textarea>' +
+      '<p><button onclick="var c=document.getElementById(\'c\');c.select();document.execCommand(\'copy\');this.textContent=\'Copied\'">Copy code</button></p>' +
+      '<p style="color:#92400e">Keep this code secret: anyone who has it can read and change this Sheet.</p>'
+    : '<p><b>Not deployed yet.</b> In Apps Script click <b>Deploy &gt; New deployment</b>, choose <b>Web app</b>, ' +
+      'Execute as <b>Me</b>, Who has access <b>Anyone</b>, then <b>Deploy</b>. Then run <b>Study Corner &gt; Show connection code</b> again.</p>';
+  var html = '<div style="font:14px Arial,sans-serif">' + body +
+    '<hr><p style="color:#475569">Form tab: ' + esc_(info.formTab || 'none yet') +
+    '<br>Form trigger: ' + esc_(trigger) +
+    '<br>Start row: ' + esc_(info.formStartRow) + '</p></div>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(460).setHeight(url ? 340 : 240), 'Study Corner connection');
+}
+
+function menuEditForm() {
   var ui = SpreadsheetApp.getUi();
-  var info = setupSheetAndForm({ createForm: false });
-  ui.alert(
-    'Study Corner Tabs & Trigger Ready',
-    'Form tab: ' + (info.formTab || 'Not detected yet') +
-    '\nDetection: ' + info.formTabSource +
-    '\nForm URL: ' + (info.formUrl || 'None linked') +
-    '\nStart row: ' + info.formStartRow +
-    '\nForm trigger: ' + (info.hasFormTrigger ? 'Installed' : 'Not installed'),
-    ui.ButtonSet.OK
-  );
+  var info = ping_();
+  if (!info.formUrl) {
+    ui.alert('No registration form yet', 'Run Study Corner > Set up Study Corner first.', ui.ButtonSet.OK);
+    return;
+  }
+  var sheet = resolveFormSheet_().sheet;
+  var linked = '';
+  try { linked = sheet ? sheet.getFormUrl() || '' : ''; } catch (err) { linked = ''; }
+  var editUrl = '';
+  try { editUrl = FormApp.openByUrl(linked || info.formUrl).getEditUrl(); } catch (err) { editUrl = ''; }
+  var link = editUrl || info.formUrl;
+  var html = '<div style="font:14px Arial,sans-serif">' +
+    '<p><a href="' + esc_(link) + '" target="_blank">Open the registration form</a></p>' +
+    '<p>Change the theme, colors, header image, descriptions and add questions freely. ' +
+    'Keep these questions so the app can read them: <b>Full Name</b>, <b>Mobile Number</b>, <b>Email Address</b>, ' +
+    '<b>School / Company</b>, <b>Member Card No.</b> (renaming to Name, Contact No., School, Card No. also works).</p>' +
+    '<p style="color:#475569">Extra questions stay in the Sheet; the app lists them as ignored columns.</p></div>';
+  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(460).setHeight(260), 'Edit registration form');
 }
 
 function menuSetFormStartRow() {
@@ -140,22 +186,6 @@ function menuSetFormStartRow() {
   }
   PropertiesService.getScriptProperties().setProperty('FORM_START_ROW', String(n));
   ui.alert('Start Row Updated', 'Form imports will start at row ' + n + ' across all devices.', ui.ButtonSet.OK);
-}
-
-function menuShowConnectionInfo() {
-  var ui = SpreadsheetApp.getUi();
-  var info = ping_();
-  var hasToken = Boolean((PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN') || '').trim());
-  ui.alert(
-    'Study Corner Connection Info',
-    'Detected Form tab: ' + (info.formTab || 'None') + ' (' + info.formTabSource + ')' +
-    '\nForm URL: ' + (info.formUrl || 'None') +
-    '\nStart row: ' + info.formStartRow +
-    '\nForm trigger: ' + (info.hasFormTrigger === true ? 'Installed' : info.hasFormTrigger === false ? 'Missing' : 'Permission needed') +
-    '\nSYNC_TOKEN: ' + (hasToken ? 'Configured' : 'Not set (Project Settings > Script Properties)') +
-    '\nTabs (' + info.tabs.length + '): ' + info.tabs.join(', '),
-    ui.ButtonSet.OK
-  );
 }
 
 function doPost(e) {
